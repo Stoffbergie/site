@@ -408,7 +408,7 @@ async function allowed(c: AppContext, limiter: RateLimit): Promise<boolean> {
   return (await limiter.limit({ key: clientKey(address) })).success;
 }
 
-function clientKey(address: string): string {
+export function clientKey(address: string): string {
   if (!address.includes(":")) return address;
   return `${ipv6Network(address)}::/64`;
 }

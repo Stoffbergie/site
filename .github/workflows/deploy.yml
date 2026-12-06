@@ -33,6 +33,7 @@ jobs:
             shard: 2/2
           - suite: nav
             browser: webkit
+          - suite: properties
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +54,8 @@ jobs:
           node-version: "24"
           cache: true
 
-      - run: vp exec playwright install --with-deps --only-shell "$BROWSER"
+      - if: matrix.suite != 'properties'
+        run: vp exec playwright install --with-deps --only-shell "$BROWSER"
         env:
           BROWSER: ${{ matrix.browser }}
 
