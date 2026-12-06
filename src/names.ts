@@ -69,6 +69,7 @@ const reservedForClaims = new Set([
   "noreply",
   "no-reply"
 ]);
+const PUNYCODE_PREFIX = "xn--";
 const lettersADigitPassesFor: Record<string, string> = { "0": "o", "1": "li", "3": "e", "4": "a", "5": "s", "7": "t" };
 
 export const DEPLOY_ID_LENGTH = 8;
@@ -116,6 +117,7 @@ export function nameProblem(name: string): string | null {
 
 export function newNameProblem(name: string): string | null {
   if (reservedForClaims.has(name)) return "That name is reserved; pick another.";
+  if (name.startsWith(PUNYCODE_PREFIX)) return "Names starting with xn-- show in browsers as Unicode letters that can pass for other names; pick another.";
   const spelling = name.replaceAll("-", "");
   if (blocked.some((word) => readsAsContaining(spelling, word.replaceAll("-", "")))) return "That name is not allowed; pick another.";
   return null;
