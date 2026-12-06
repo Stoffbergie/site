@@ -11,6 +11,7 @@ type BuiltConfig = {
   hyperdrive?: unknown[];
   durable_objects?: { bindings?: unknown[] };
   triggers?: { crons?: unknown[] };
+  r2_buckets?: unknown[];
 };
 
 const [expectedWorker, expectedDomain] = process.argv.slice(2);
@@ -30,7 +31,8 @@ const extras = {
   "D1 databases": built.d1_databases ?? [],
   "Hyperdrive databases": built.hyperdrive ?? [],
   "Durable Objects": built.durable_objects?.bindings ?? [],
-  "cron triggers": built.triggers?.crons ?? []
+  "cron triggers": built.triggers?.crons ?? [],
+  "R2 buckets beyond the first": (built.r2_buckets ?? []).slice(1)
 };
 for (const [kind, entries] of Object.entries(extras)) {
   if (entries.length > 0) {

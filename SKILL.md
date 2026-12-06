@@ -50,4 +50,4 @@ site rm todo
 
 ## Verify
 
-Fetch the printed URL and a page or asset that matters, and check the status and content before reporting it works. For a named redeploy, fetch the named URL; it is never stale. If a deploy fails, nothing was stored: fix the cause the error names and deploy again. Report the URL, what you verified and any remaining blocker.
+Fetch the printed URL and a page or asset that matters, and check the status and content before reporting it works. For a named redeploy, fetch the named URL; it is never stale. If the server refuses a deploy, nothing was stored: fix the cause the error names and deploy again. If it failed on the connection, the deploy may have landed; check `site ls` before deploying again. Report the URL, what you verified and any remaining blocker.
