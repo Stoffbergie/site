@@ -126,7 +126,8 @@ test("site point refuses to claim an official-looking or lookalike name and stil
   const id = /https:\/\/([a-z0-9]{8})\./.exec(run.stdout)?.[1] as string;
   for (const [name, message] of [
     ["download", /reserved/],
-    ["c01nbase-help", /not allowed/]
+    ["c01nbase-help", /not allowed/],
+    ["xn--80ak6aa92e", /Unicode/]
   ] as const) {
     const refused = await runCli(["point", name, id], { home });
     assert.equal(refused.code, 1);
