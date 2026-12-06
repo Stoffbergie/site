@@ -149,6 +149,15 @@ test("--spa serves index.html for routes without a file extension", async () => 
   assert.equal((await visit(plain, "/projects/42")).status, 404);
 });
 
+test("a site answers at its fully qualified host, never the API", async () => {
+  const { url, label } = await deploy(["--no-copy", folder({ "index.html": "hi" })]);
+  const qualified = `${new URL(url).origin}.`;
+  assert.equal((await visit(qualified, "/")).text, "hi");
+  assert.equal((await visit(qualified, "/robots.txt")).status, 404);
+  assert.equal((await visit(qualified, `/deploys/${label}`, { method: "DELETE" })).status, 405);
+  assert.equal((await visit("https://site.localhost.", "/robots.txt")).status, 200);
+});
+
 test("deployed sites are read-only and unknown hosts have no site", async () => {
   const { url } = await deploy(["--no-copy", folder({ "index.html": "hi" })]);
   assert.equal((await visit(url, "/", { method: "POST" })).status, 405);

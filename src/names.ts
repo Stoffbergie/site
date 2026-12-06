@@ -144,6 +144,8 @@ function readsAs(character: string, letter: string): boolean {
 
 export function siteLabel(hostname: string, domain: string): string | null {
   const suffix = `.${domain}`;
-  if (!hostname.endsWith(suffix)) return null;
-  return hostname.slice(0, -suffix.length);
+  let host = hostname;
+  if (host.endsWith(".")) host = host.slice(0, -1);
+  if (!host.endsWith(suffix)) return null;
+  return host.slice(0, -suffix.length);
 }
