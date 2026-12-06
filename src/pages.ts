@@ -31,7 +31,7 @@ details p{margin-top:2rem}
 header a,footer a,.files a{position:relative}
 header a::after,footer a::after{content:"";position:absolute;inset:-.6rem 0}
 .files a::after{content:"";position:absolute;inset:-.35rem 0}
-footer a{white-space:nowrap}
+footer a{display:inline-block}
 a:active{color:var(--muted)}
 p a:active,summary:active{color:var(--fg)}
 `;
