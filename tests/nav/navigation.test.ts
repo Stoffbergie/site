@@ -701,6 +701,8 @@ add(
     t.context.on("response", record);
     try {
       await t.eval(`Promise.all(["/__site/meta", "/__site/entries/0"].map((path) => fetch(path, { cache: "no-store" }).then((r) => r.arrayBuffer())))`);
+      const deadline = Date.now() + 2000;
+      while (referrers.length < 2 && Date.now() < deadline) await t.page.waitForTimeout(50);
     } finally {
       t.context.off("response", record);
     }
