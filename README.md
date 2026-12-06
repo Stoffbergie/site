@@ -22,6 +22,10 @@
   <a href="SKILL.md">For agents</a>
 </p>
 
+<p align="center">
+  <img src=".github/demo.svg" width="600" alt="site dist deploys a folder and prints its URL, and curl reads the page back" />
+</p>
+
 ---
 
 ## Start deploying
