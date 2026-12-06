@@ -16,7 +16,8 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
-    "check": "vp check && cargo fmt --manifest-path cli/Cargo.toml --check && cargo clippy --manifest-path cli/Cargo.toml --locked -- -D warnings && NODE_OPTIONS=--max-http-header-size=65536 vp test run",
+    "lint": "vp check && cargo fmt --manifest-path cli/Cargo.toml --check && cargo clippy --manifest-path cli/Cargo.toml --locked -- -D warnings",
+    "check": "vp run lint && NODE_OPTIONS=--max-http-header-size=65536 vp test run",
     "deploy": "vp build && node scripts/check-deploy.ts site site.stoff.dev && wrangler deploy",
     "deploy:staging": "CLOUDFLARE_ENV=staging vp build && node scripts/check-deploy.ts site-staging site-staging.stoff.dev && wrangler deploy",
     "prepare": "vp config"

@@ -40,6 +40,7 @@ type Case = {
 const browserTypes: Record<BrowserName, BrowserType> = { chromium, firefox, webkit };
 const browserNames = (process.env.NAV_BROWSERS ?? "chromium,firefox,webkit").split(",") as BrowserName[];
 const modes: Mode[] = ["public", "private"];
+const [shardNumber, shardCount] = (process.env.NAV_SHARD ?? "1/1").split("/").map(Number);
 const homes: Record<Mode, string> = { public: newHome(), private: newHome() };
 const deploys = new Map<string, Promise<Deployed>>();
 const browsers = new Map<BrowserName, Browser>();
@@ -1195,6 +1196,7 @@ add("rulesSpa", "rules win over the automatic single-page-app fallback, which st
   assert.deepEqual([missing.status, missing.rule], [404, "spa"]);
 });
 
+let caseNumber = 0;
 for (const browserName of browserNames) {
   describe.concurrent(browserName, () => {
     for (const mode of modes) {
@@ -1202,6 +1204,8 @@ for (const browserName of browserNames) {
         if (item.modes !== undefined && !item.modes.includes(mode)) continue;
         if (item.browsers !== undefined && !item.browsers.includes(browserName)) continue;
         for (const host of item.hosts ?? ["id"]) {
+          caseNumber += 1;
+          if (caseNumber % shardCount !== shardNumber - 1) continue;
           test(`${browserName} ${mode} ${host} ${item.site}: ${item.name}`, async () => {
             const browser = browsers.get(browserName);
             assert.ok(browser);
