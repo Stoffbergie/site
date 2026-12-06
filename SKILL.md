@@ -21,7 +21,7 @@ url=$(site --no-copy dist)
 - Pass `--no-copy` on every deploy unless the user asks to copy the link.
 - Stdout holds one link; details go to stderr. Check the exit status before using it. With `-n`, stdout is the named URL and the deploy's own URL is on stderr.
 - Read what you deploy first: the URL is public to anyone who has it.
-- Deploy build output as it is. Clean URLs, `404.html`, `200.html`, base paths, `.well-known/`, `_redirects`, `_headers`, precompressed files and legacy text encodings all work, and a site without a favicon gets one drawn for it, so add no placeholder. Pass `--spa` only when an app ships other HTML pages or a `404.html`. Names starting with a dot never deploy; read the stderr notes, which also list skipped rules. The README's "What gets served" section has the details.
+- Deploy build output as it is. Clean URLs, `404.html`, `200.html`, base paths, `.well-known/`, `_redirects`, `_headers`, precompressed files and legacy text encodings all work, and a site without a favicon gets one drawn for it, so add no placeholder. A single-page app gets `index.html` on its routes without a flag when that is its only page, it ships a script file and there is no `404.html`; otherwise pass `--spa`. Names starting with a dot never deploy, except `.well-known/`; read the stderr notes, which also list skipped rules. The README's "What gets served" section has the details.
 - Over 100 MB or 5000 files is refused before upload; leave out large files rather than retrying.
 - Check `command -v site`. If absent, install with `brew install stoffbergie/tap/site`, or use a binary from the [releases](https://github.com/Stoffbergie/site/releases). Without the CLI, `curl -T page.html https://site.stoff.dev` deploys one file. Keep any existing `SITE_URL` and `SITE_KEY`.
 
@@ -42,7 +42,7 @@ site rm k3m9xq2a
 site rm todo
 ```
 
-`site rm` deletes a deploy or releases a name; a deploy a name points at is refused until the name moves. Remove deploys you made for a one-off task or for verification. Do not remove anything the request does not cover. A removed deploy may serve from cache for up to 5 minutes.
+`site point` on a private name only moves it to deploys encrypted for that name, and moving it back to one from before `--new-link` makes the old link work again. `site ls` prints private links with their keys, so treat its output as secret. `site rm` deletes a deploy or releases a name; a deploy a name points at is refused until the name moves. Remove deploys you made for a one-off task or for verification. Do not remove anything the request does not cover. A removed deploy may serve from cache for up to 5 minutes.
 
 ## Keys
 
