@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   test:
-    name: Test ${{ matrix.suite }} ${{ matrix.browser }}
+    name: Test ${{ matrix.suite }} ${{ matrix.browser }} ${{ matrix.shard }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
     strategy:
@@ -27,6 +27,10 @@ jobs:
             browser: chromium
           - suite: nav
             browser: firefox
+            shard: 1/2
+          - suite: nav
+            browser: firefox
+            shard: 2/2
           - suite: nav
             browser: webkit
     steps:
@@ -60,6 +64,7 @@ jobs:
         env:
           SUITE: ${{ matrix.suite }}
           NAV_BROWSERS: ${{ matrix.browser }}
+          NAV_SHARD: ${{ matrix.shard || '1/1' }}
           NODE_OPTIONS: --max-http-header-size=65536
 
   deploy:
