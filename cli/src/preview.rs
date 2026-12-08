@@ -21,40 +21,48 @@ struct Found {
 }
 
 pub fn from_page(head: &[u8]) -> Option<Preview> {
-    let page = String::from_utf8_lossy(head);
-    let page_lower = page.to_ascii_lowercase();
-    let head_end = ["</head", "<body"]
-        .iter()
-        .filter_map(|marker| page_lower.find(marker))
-        .min()
-        .unwrap_or(page_lower.len());
-    let text = &page[..head_end];
-    let lower = &page_lower[..head_end];
-    let mut found = Found {
-        title: title_element(text, lower),
-        ..Found::default()
-    };
+    let text = String::from_utf8_lossy(head);
+    let lower = text.to_ascii_lowercase();
+    let mut found = Found::default();
     let mut position = 0;
-    while let Some(offset) = lower[position..].find("<meta") {
+    while let Some(offset) = lower[position..].find('<') {
         let start = position + offset;
-        let Some(length) = tag_length(&lower[start..]) else {
+        let rest = &lower[start..];
+        if rest.starts_with("<!--") {
+            let Some(end) = rest.find("-->") else {
+                break;
+            };
+            position = start + end + "-->".len();
+            continue;
+        }
+        let Some(length) = tag_length(rest) else {
             break;
         };
-        let tag = &text[start + "<meta".len()..start + length];
-        position = start + length;
-        let attributes = attributes(tag);
-        let key = attribute(&attributes, "property").or_else(|| attribute(&attributes, "name"));
-        let Some(content) = attribute(&attributes, "content") else {
+        position = start + length + 1;
+        if rest.starts_with("</head") {
+            break;
+        }
+        if rest.starts_with("<!") || rest.starts_with("</") {
             continue;
-        };
-        let slot = match key.map(|key| key.to_ascii_lowercase()).as_deref() {
-            Some("og:title") => &mut found.og_title,
-            Some("description") => &mut found.description,
-            Some("og:description") => &mut found.og_description,
-            _ => continue,
-        };
-        if slot.is_none() && !content.trim().is_empty() {
-            *slot = Some(content.to_string());
+        }
+        let name: String = rest[1..]
+            .chars()
+            .take_while(char::is_ascii_alphanumeric)
+            .collect();
+        match name.as_str() {
+            "meta" => read_meta(&text[start + "<meta".len()..start + length], &mut found),
+            "title" | "script" | "style" | "noscript" | "template" => {
+                let closing = format!("</{name}");
+                let Some(end) = lower[position..].find(&closing) else {
+                    break;
+                };
+                if name == "title" && found.title.is_none() {
+                    found.title = Some(decode_entities(&text[position..position + end]));
+                }
+                position += end;
+            }
+            "" | "html" | "head" | "link" | "base" => {}
+            _ => break,
         }
     }
     let title = clean(found.og_title, MAX_TITLE).or_else(|| clean(found.title, MAX_TITLE));
@@ -64,6 +72,23 @@ pub fn from_page(head: &[u8]) -> Option<Preview> {
         return None;
     }
     Some(Preview { title, description })
+}
+
+fn read_meta(tag: &str, found: &mut Found) {
+    let attributes = attributes(tag);
+    let key = attribute(&attributes, "property").or_else(|| attribute(&attributes, "name"));
+    let Some(content) = attribute(&attributes, "content") else {
+        return;
+    };
+    let slot = match key.map(|key| key.to_ascii_lowercase()).as_deref() {
+        Some("og:title") => &mut found.og_title,
+        Some("description") => &mut found.description,
+        Some("og:description") => &mut found.og_description,
+        _ => return,
+    };
+    if slot.is_none() && !content.trim().is_empty() {
+        *slot = Some(content.to_string());
+    }
 }
 
 fn tag_length(tag: &str) -> Option<usize> {
@@ -82,13 +107,6 @@ fn tag_length(tag: &str) -> Option<usize> {
         }
     }
     None
-}
-
-fn title_element(text: &str, lower: &str) -> Option<String> {
-    let start = lower.find("<title")?;
-    let open_end = start + lower[start..].find('>')? + 1;
-    let close = open_end + lower[open_end..].find("</title")?;
-    Some(decode_entities(&text[open_end..close]))
 }
 
 fn attributes(tag: &str) -> Vec<(String, String)> {

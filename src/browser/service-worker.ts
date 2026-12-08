@@ -89,7 +89,7 @@ async function answer(request: Request, url: URL): Promise<Response> {
 
   const site = opened.site;
   const navigatingIn = request.mode === "navigate" && !cameFromThisSite(request);
-  if (navigatingIn && url.pathname === (await previewPath(site.key))) return bootstrapPage(200);
+  if (request.mode === "navigate" && url.pathname === (await previewPath(site.key))) return bootstrapPage(200);
   const pathname = decodePath(url.pathname);
   if (pathname === null) return notFound();
   const routed = route(site, site.siteRules, pathname, url, { privateSite: true });

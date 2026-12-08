@@ -86,7 +86,7 @@ test("a link preview of a private site shows its name and icon and nothing from 
 test("a private link carries a preview key in its path that shows the page's own title, sealed at rest", async () => {
   const home = newHome();
   const name = uniqueName("sealed");
-  const page = `<!doctype html><head><title>Fallback</title><meta property="og:title" content="Q3 &amp; &quot;plans&quot; <draft>"><meta name="description" content="For the team only"></head><h1>Hidden body</h1><script>const fake = '<meta property="og:description" content="Body script">';</script>`;
+  const page = `<!doctype html><head><meta name="keywords" content="How the <body> element works"><title>Fallback</title><meta property="og:title" content="Q3 &amp; &quot;plans&quot; <draft>"><meta name="description" content="For the team only"></head><h1>Hidden body</h1><script>const fake = '<meta property="og:description" content="Body script">';</script>`;
   const { url, run } = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": page })], { home });
   const shape = new RegExp(`^https://${name}\\.site\\.localhost/([A-Za-z0-9_-]{16})#[A-Za-z0-9_-]{43}$`);
   const token = shape.exec(url)?.[1] as string;
@@ -112,9 +112,16 @@ test("a private link carries a preview key in its path that shows the page's own
   assert.ok(listed.includes(url), listed);
   const id = /https:\/\/([a-z0-9]{8})\./.exec(run.stderr)?.[1] as string;
   assert.ok(listed.includes(`${idUrl(id)}/${token}#`), listed);
-  const emptyOg = await deploy(["--no-copy", "-e", folder({ "index.html": `<meta property="og:title" content=" "><title>Plain title</title>` })], { home });
+  const emptyOg = await deploy(
+    [
+      "--no-copy",
+      "-e",
+      folder({ "index.html": `<meta property="og:title" content=" "><title>Plain title</title><h1>Body</h1><script>const fake = '<meta name="description" content="Script text">';</script>` })
+    ],
+    { home }
+  );
   const emptyOgToken = /\/([A-Za-z0-9_-]{16})#/.exec(emptyOg.url)?.[1] as string;
-  assert.match((await visit(new URL(emptyOg.url).origin, `/${emptyOgToken}`)).text, /<meta property="og:title" content="Plain title">/);
+  assert.match((await visit(new URL(emptyOg.url).origin, `/${emptyOgToken}`)).text, /<meta property="og:title" content="Plain title">\n<meta property="og:description" content="A private site\./);
   const untitled = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": "<h1>No title</h1>" })], { home });
   assert.equal(untitled.url, url.replace(`/${token}#`, "/#"));
   const pointed = await runCli(["point", name, id], { home });

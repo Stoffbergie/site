@@ -63,6 +63,10 @@ test("a private link with a preview key opens the site at / without the key or t
   await page.goto(browserUrl(url));
   await waitForHeading(page, "Opened home");
   assert.equal(new URL(page.url()).pathname, "/");
+  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<a href="${browserUrl(url)}">share link</a>`)})`);
+  await page.click("text=share link");
+  await waitForHeading(page, "Opened home");
+  assert.equal(new URL(page.url()).pathname, "/");
   await page.context().close();
 });
 
