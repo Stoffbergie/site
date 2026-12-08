@@ -27,6 +27,9 @@ pub fn from_page(head: &[u8]) -> Option<Preview> {
     let mut position = 0;
     while let Some(offset) = lower[position..].find('<') {
         let start = position + offset;
+        if !lower[position..start].trim().is_empty() {
+            break;
+        }
         let rest = &lower[start..];
         if rest.starts_with("<!--") {
             let Some(end) = rest.find("-->") else {
@@ -47,7 +50,7 @@ pub fn from_page(head: &[u8]) -> Option<Preview> {
         }
         let name: String = rest[1..]
             .chars()
-            .take_while(char::is_ascii_alphanumeric)
+            .take_while(|character| character.is_ascii_alphanumeric() || *character == '-')
             .collect();
         match name.as_str() {
             "meta" => read_meta(&text[start + "<meta".len()..start + length], &mut found),
