@@ -63,6 +63,26 @@ test("every path without the key gets the same private bootstrap page", async ()
   assert.equal((await visit(host, "/__site/entries/9")).status, 404);
 });
 
+test("a link preview of a private site shows its name and icon and nothing from inside it", async () => {
+  const name = uniqueName("preview");
+  const { url } = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": "<title>Quarterly numbers</title><h1>Hidden</h1>" })]);
+  const host = hostOf(url);
+  const page = await visit(host, "/");
+  assert.match(page.text, new RegExp(`<title>${name}</title>`));
+  assert.match(page.text, new RegExp(`<meta property="og:title" content="${name}">`));
+  assert.match(page.text, /<meta property="og:description" content="A private site\. Only the full link, with its key after #, opens it\.">/);
+  assert.match(page.text, new RegExp(`<meta property="og:image" content="http://${name}\\.site\\.localhost/apple-touch-icon\\.png">`));
+  assert.match(page.text, /<meta name="twitter:card" content="summary">/);
+  assert.doesNotMatch(page.text, /Quarterly|Hidden|og:url|canonical/);
+
+  const icon = await visit(host, "/apple-touch-icon.png");
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers["content-type"], "image/png");
+
+  const { url: unnamed } = await deploy(["--no-copy", "-e", folder({ "index.html": "<h1>Hidden</h1>" })]);
+  assert.match((await visit(hostOf(unnamed), "/")).text, /<meta property="og:title" content="Private site">/);
+});
+
 test("a named encrypted link is the same after every redeploy and on a second machine", async () => {
   const laptop = newHome();
   const name = uniqueName("private");

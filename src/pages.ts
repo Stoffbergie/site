@@ -133,7 +133,7 @@ ${sections.slice(0, 2).join("")}
     {
       description: `${TAGLINE} Upload a folder in one request and get a URL. No accounts, no build step.`,
       url: `${origin}/`,
-      image: `${origin}/social/site.png`,
+      social: { image: `${origin}/social/site.png`, width: 1200, height: 630, alt: TAGLINE, card: "summary_large_image" },
       index: true,
       branded: true
     }
@@ -144,9 +144,9 @@ export function notFoundPage(): string {
   return layout("Not found · site", `<h1>Not found</h1>\n<p>Nothing is here.</p>`, { description: "Nothing is here.", branded: true });
 }
 
-export function privateSitePage(): string {
+export function privateSitePage(preview: { title: string; image: string }): string {
   return layout(
-    "Private site",
+    preview.title,
     `<section data-state="opening"><h1>Private site</h1><p>Opening…</p><noscript><p>This site is encrypted and opens in the browser; turn on JavaScript to read it.</p></noscript></section>
 <section data-state="private" hidden><h1>This site is private</h1><p>Open it with the full link, including the key after #.</p></section>
 <section data-state="wrong" hidden><h1>This key does not open this site</h1><p>Check that the link is complete, or ask whoever shared it for a new one.</p></section>
@@ -154,7 +154,10 @@ export function privateSitePage(): string {
 <section data-state="failed" hidden><h1>Could not open this site</h1><p>Reload the page to try again.</p></section>
 <section data-state="stuck" hidden><h1>This page did not open</h1><p>Go to the <a href="/">home page</a>, or open the full link again.</p></section>
 <script src="/__site/boot.js"></script>`,
-    { description: "A private site." }
+    {
+      description: "A private site. Only the full link, with its key after #, opens it.",
+      social: { image: preview.image, width: 180, height: 180, alt: `Icon of ${preview.title}`, card: "summary" }
+    }
   );
 }
 
@@ -169,24 +172,24 @@ export function fileListPage(hostname: string, files: { path: string; length: nu
   );
 }
 
-function layout(title: string, body: string, metadata: { description: string; url?: string; image?: string; index?: boolean; branded?: boolean }): string {
-  const social =
-    metadata.url && metadata.image
-      ? `<link rel="canonical" href="${escapeHtml(metadata.url)}">
-<meta property="og:type" content="website">
+type Social = { image: string; width: number; height: number; alt: string; card: "summary" | "summary_large_image" };
+
+function layout(title: string, body: string, metadata: { description: string; url?: string; social?: Social; index?: boolean; branded?: boolean }): string {
+  const canonical = metadata.url ? `<link rel="canonical" href="${escapeHtml(metadata.url)}">\n<meta property="og:url" content="${escapeHtml(metadata.url)}">\n` : "";
+  const social = metadata.social
+    ? `${canonical}<meta property="og:type" content="website">
 <meta property="og:site_name" content="site">
 <meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(metadata.description)}">
-<meta property="og:url" content="${escapeHtml(metadata.url)}">
-<meta property="og:image" content="${escapeHtml(metadata.image)}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${escapeHtml(TAGLINE)}">
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="${escapeHtml(metadata.social.image)}">
+<meta property="og:image:width" content="${metadata.social.width}">
+<meta property="og:image:height" content="${metadata.social.height}">
+<meta property="og:image:alt" content="${escapeHtml(metadata.social.alt)}">
+<meta name="twitter:card" content="${metadata.social.card}">
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(metadata.description)}">
-<meta name="twitter:image" content="${escapeHtml(metadata.image)}">`
-      : "";
+<meta name="twitter:image" content="${escapeHtml(metadata.social.image)}">`
+    : "";
   const icons = metadata.branded ? `<link rel="icon" href="/favicon.png" type="image/png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">` : "";
   const header = metadata.branded ? `<header><a href="/">site</a></header>` : "";
   return `<!doctype html>
