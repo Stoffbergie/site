@@ -11,6 +11,7 @@ import {
   NotPrivate,
   openChunk,
   openDeploy,
+  previewPath,
   readKey,
   SEALED_CHUNK_SIZE,
   TAG_SIZE,
@@ -87,6 +88,8 @@ async function answer(request: Request, url: URL): Promise<Response> {
   }
 
   const site = opened.site;
+  const navigatingIn = request.mode === "navigate" && !cameFromThisSite(request);
+  if (navigatingIn && url.pathname === (await previewPath(site.key))) return bootstrapPage(200);
   const pathname = decodePath(url.pathname);
   if (pathname === null) return notFound();
   const routed = route(site, site.siteRules, pathname, url, { privateSite: true });
@@ -96,7 +99,7 @@ async function answer(request: Request, url: URL): Promise<Response> {
     const location = redirectLocation(target.path, url);
     if (location !== null) return new Response(null, { status: 308, headers: { Location: location } });
   }
-  if (request.mode === "navigate" && !cameFromThisSite(request)) return bootstrapPage(statusOf(target));
+  if (navigatingIn) return bootstrapPage(statusOf(target));
   let response: Response;
   if (target.kind === "file") {
     response = await serveFile(request, site, target.number, target.status);

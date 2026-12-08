@@ -447,10 +447,11 @@ impl Pack {
             rules = site_rules(rule_texts, &inspected, room);
         }
         let mut preview = None;
-        if let Some(page) = inspected.iter().find(|file| file.path == "index.html") {
+        let page = inspected.iter().find(|file| file.path == "index.html");
+        if let (Some(_), Some(page)) = (link_key, page) {
             preview = page_preview(page)?;
         }
-        let has_preview = link_key.is_some() && preview.is_some();
+        let has_preview = preview.is_some();
         let (header, bodies, data_length) = match link_key {
             None => compact(spa, &inspected, &placed, bodies, &mut rules)?,
             Some(link_key) => seal(

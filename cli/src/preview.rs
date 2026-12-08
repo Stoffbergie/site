@@ -21,10 +21,17 @@ struct Found {
 }
 
 pub fn from_page(head: &[u8]) -> Option<Preview> {
-    let text = String::from_utf8_lossy(head);
-    let lower = text.to_ascii_lowercase();
+    let page = String::from_utf8_lossy(head);
+    let page_lower = page.to_ascii_lowercase();
+    let head_end = ["</head", "<body"]
+        .iter()
+        .filter_map(|marker| page_lower.find(marker))
+        .min()
+        .unwrap_or(page_lower.len());
+    let text = &page[..head_end];
+    let lower = &page_lower[..head_end];
     let mut found = Found {
-        title: title_element(&text, &lower),
+        title: title_element(text, lower),
         ..Found::default()
     };
     let mut position = 0;
@@ -46,12 +53,13 @@ pub fn from_page(head: &[u8]) -> Option<Preview> {
             Some("og:description") => &mut found.og_description,
             _ => continue,
         };
-        if slot.is_none() {
+        if slot.is_none() && !content.trim().is_empty() {
             *slot = Some(content.to_string());
         }
     }
-    let title = clean(found.og_title.or(found.title), MAX_TITLE);
-    let description = clean(found.og_description.or(found.description), MAX_DESCRIPTION);
+    let title = clean(found.og_title, MAX_TITLE).or_else(|| clean(found.title, MAX_TITLE));
+    let description = clean(found.og_description, MAX_DESCRIPTION)
+        .or_else(|| clean(found.description, MAX_DESCRIPTION));
     if title.is_none() && description.is_none() {
         return None;
     }

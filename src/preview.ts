@@ -5,8 +5,6 @@ export type Preview = { title?: string; description?: string };
 const PREVIEW_PATH = /^\/([A-Za-z0-9_-]{16})$/;
 const PREVIEW_INFO = new TextEncoder().encode("site preview v1");
 const NONCE_BYTES = 12;
-const MAX_TITLE = 200;
-const MAX_DESCRIPTION = 300;
 
 /**
  * Opens the preview a private site's publisher sealed for link previews. The link carries the preview key as its path, before the #, so a preview service that fetches the link without its fragment can show the page's title; the path never opens the site's contents.
@@ -39,8 +37,8 @@ function checkPreview(plain: ArrayBuffer): Preview | null {
   if (typeof parsed !== "object" || parsed === null) return null;
   const { title, description } = parsed as { title?: unknown; description?: unknown };
   const preview: Preview = {};
-  if (typeof title === "string" && title !== "") preview.title = title.slice(0, MAX_TITLE);
-  if (typeof description === "string" && description !== "") preview.description = description.slice(0, MAX_DESCRIPTION);
+  if (typeof title === "string" && title !== "") preview.title = title;
+  if (typeof description === "string" && description !== "") preview.description = description;
   return preview;
 }
 

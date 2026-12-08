@@ -52,7 +52,7 @@ async function waitForHeading(page: Page, text: string): Promise<void> {
 
 test("a private link with a preview key opens the site at / without the key or the preview path", async () => {
   const name = uniqueName("previewed");
-  const { url } = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": "<title>Shared plan</title><h1>Opened home</h1>" })]);
+  const { url } = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": "<title>Shared plan</title><h1>Opened home</h1>", _redirects: "/* /gone 302" })]);
   assert.match(url, /\/[A-Za-z0-9_-]{16}#/);
   const page = await newPage();
   await page.goto(browserUrl(url));
