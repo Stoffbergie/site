@@ -122,8 +122,13 @@ test("a private link carries a preview key in its path that shows the page's own
   );
   const emptyOgToken = /\/([A-Za-z0-9_-]{16})#/.exec(emptyOg.url)?.[1] as string;
   assert.match((await visit(new URL(emptyOg.url).origin, `/${emptyOgToken}`)).text, /<meta property="og:title" content="Plain title">\n<meta property="og:description" content="A private site\./);
-  for (const body of ['<meta-panel name="description" content="Panel text"></meta-panel>', 'Loose words <meta name="description" content="Panel text">']) {
-    const loose = await deploy(["--no-copy", "-e", folder({ "index.html": `<title>Loose</title>${body}` })], { home });
+  for (const body of [
+    '<meta-panel name="description" content="Panel text"></meta-panel>',
+    '<meta_panel name="description" content="Panel text">',
+    'Loose words <meta name="description" content="Panel text">',
+    '\u00a0<meta name="description" content="Panel text">'
+  ]) {
+    const loose = await deploy(["--no-copy", "-e", folder({ "index.html": `\ufeff<title>Loose</title>${body}` })], { home });
     const looseToken = /\/([A-Za-z0-9_-]{16})#/.exec(loose.url)?.[1] as string;
     const loosePage = (await visit(new URL(loose.url).origin, `/${looseToken}`)).text;
     assert.match(loosePage, /<meta property="og:title" content="Loose">/);

@@ -21,13 +21,17 @@ struct Found {
 }
 
 pub fn from_page(head: &[u8]) -> Option<Preview> {
-    let text = String::from_utf8_lossy(head);
+    let page = String::from_utf8_lossy(head);
+    let text = page.strip_prefix('\u{feff}').unwrap_or(&page);
     let lower = text.to_ascii_lowercase();
     let mut found = Found::default();
     let mut position = 0;
     while let Some(offset) = lower[position..].find('<') {
         let start = position + offset;
-        if !lower[position..start].trim().is_empty() {
+        if !lower[position..start]
+            .chars()
+            .all(|character| character.is_ascii_whitespace())
+        {
             break;
         }
         let rest = &lower[start..];
@@ -50,7 +54,9 @@ pub fn from_page(head: &[u8]) -> Option<Preview> {
         }
         let name: String = rest[1..]
             .chars()
-            .take_while(|character| character.is_ascii_alphanumeric() || *character == '-')
+            .take_while(|character| {
+                !character.is_ascii_whitespace() && *character != '/' && *character != '>'
+            })
             .collect();
         match name.as_str() {
             "meta" => read_meta(&text[start + "<meta".len()..start + length], &mut found),
