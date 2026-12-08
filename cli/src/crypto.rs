@@ -9,6 +9,9 @@ const TAG_SIZE: u64 = 16;
 const KEY_SIZE: usize = 32;
 const SALT_SIZE: usize = 16;
 const CONTENT_INFO: &[u8] = b"site content v1";
+const PREVIEW_TOKEN_INFO: &[u8] = b"site preview token v1";
+const PREVIEW_INFO: &[u8] = b"site preview v1";
+const PREVIEW_TOKEN_SIZE: usize = 12;
 
 pub enum LinkHint {
     Name(String),
@@ -58,6 +61,42 @@ impl LinkKey {
 
     pub fn fragment(&self) -> String {
         URL_SAFE_NO_PAD.encode(self.bytes)
+    }
+
+    pub fn preview_path(&self) -> Result<String> {
+        Ok(format!(
+            "/{}",
+            URL_SAFE_NO_PAD.encode(self.preview_token()?)
+        ))
+    }
+
+    pub fn seal_preview(&self, content_salt: &str, plain: &[u8]) -> Result<String> {
+        let salt = URL_SAFE_NO_PAD
+            .decode(content_salt)
+            .map_err(|_| anyhow!("the content salt is not valid"))?;
+        let preview_key = hkdf(&salt, &self.preview_token()?, PREVIEW_INFO)?;
+        let key = UnboundKey::new(&AES_256_GCM, &preview_key)
+            .map_err(|_| anyhow!("could not make the preview key"))?;
+        let mut nonce = [0u8; NONCE_LEN];
+        getrandom::fill(&mut nonce).map_err(|error| anyhow!("could not make a nonce: {error}"))?;
+        let mut sealed = plain.to_vec();
+        LessSafeKey::new(key)
+            .seal_in_place_append_tag(
+                Nonce::assume_unique_for_key(nonce),
+                Aad::empty(),
+                &mut sealed,
+            )
+            .map_err(|_| anyhow!("encryption failed"))?;
+        let mut stored = nonce.to_vec();
+        stored.extend_from_slice(&sealed);
+        Ok(URL_SAFE_NO_PAD.encode(stored))
+    }
+
+    fn preview_token(&self) -> Result<[u8; PREVIEW_TOKEN_SIZE]> {
+        let derived = hkdf(&[], &self.bytes, PREVIEW_TOKEN_INFO)?;
+        let mut token = [0u8; PREVIEW_TOKEN_SIZE];
+        token.copy_from_slice(&derived[..PREVIEW_TOKEN_SIZE]);
+        Ok(token)
     }
 
     pub fn sealer(&self, content_salt: &str) -> Result<Sealer> {

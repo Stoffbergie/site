@@ -57,7 +57,7 @@ function usage(origin: string, domain: string): Section[] {
         [
           "site dist -e",
           "Keep it private",
-          "Encrypt every file, name and type on this machine and print a link with the key after #. Only the full link opens the site, in a browser; the server stores ciphertext and never sees the key. With -n the link stays the same across redeploys. Anyone with the full link can read the site; to cut off access, deploy again with site dist -e -n todo --new-link, which prints a new link and stops the old one opening the name (later deploys keep the new link; site point back at an older deploy brings its link back), and remove the deploys made with the old link. Needs the CLI, not curl."
+          "Encrypt every file, name and type on this machine and print a link with the key after #. Only the full link opens the site, in a browser; the server stores ciphertext and never sees the key. With -n the link stays the same across redeploys. Anyone with the full link can read the site; to cut off access, deploy again with site dist -e -n todo --new-link, which prints a new link and stops the old one opening the name (later deploys keep the new link; site point back at an older deploy brings its link back), and remove the deploys made with the old link. Link previews show the page's title and description, sealed with a preview key in the link's path, before the #; the address without it shows only the name. Needs the CLI, not curl."
         ],
         ["site ls", "Your sites", "List your names, the deploy each points at, and your deploys with their age, size and file count."],
         ["site point todo k3m9xq2a", "Roll back", "Point a name at one of your earlier deploys."],
@@ -144,7 +144,7 @@ export function notFoundPage(): string {
   return layout("Not found · site", `<h1>Not found</h1>\n<p>Nothing is here.</p>`, { description: "Nothing is here.", branded: true });
 }
 
-export function privateSitePage(preview: { title: string; image: string }): string {
+export function privateSitePage(preview: { title: string; description: string; image: string }): string {
   return layout(
     preview.title,
     `<section data-state="opening"><h1>Private site</h1><p>Opening…</p><noscript><p>This site is encrypted and opens in the browser; turn on JavaScript to read it.</p></noscript></section>
@@ -155,7 +155,7 @@ export function privateSitePage(preview: { title: string; image: string }): stri
 <section data-state="stuck" hidden><h1>This page did not open</h1><p>Go to the <a href="/">home page</a>, or open the full link again.</p></section>
 <script src="/__site/boot.js"></script>`,
     {
-      description: "A private site. Only the full link, with its key after #, opens it.",
+      description: preview.description,
       social: { image: preview.image, width: 180, height: 180, alt: `Icon of ${preview.title}`, card: "summary" }
     }
   );

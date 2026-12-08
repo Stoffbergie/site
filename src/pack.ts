@@ -16,9 +16,10 @@ const MAX_TYPE_LENGTH = 200;
 
 const ENTRY_TYPE = "application/octet-stream";
 const SALT_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+const SEALED_PREVIEW_PATTERN = /^[A-Za-z0-9_-]{40,4096}$/;
 
 export type PackFile = { path: string; offset: number; length: number; type: string; gzip: boolean; br?: boolean; origin?: string };
-export type Encrypted = { name?: string; linkSalt?: string; contentSalt: string };
+export type Encrypted = { name?: string; linkSalt?: string; contentSalt: string; preview?: string };
 export type PackIndex = { spa: boolean; files: PackFile[]; encrypted?: Encrypted; rules?: SiteRules };
 export type IndexCheck = { index: PackIndex } | { problem: string };
 
@@ -98,7 +99,9 @@ export function checkIndex(json: Uint8Array, dataLength: number): IndexCheck {
 
 function checkEncryptedIndex(parsed: { encrypted?: unknown; files?: unknown }, dataLength: number): IndexCheck {
   if ("rules" in parsed) return { problem: "An encrypted pack keeps its rules in the sealed index only." };
-  const encrypted = checkEncrypted(parsed.encrypted);
+  const { preview, ...hint } = (parsed.encrypted ?? {}) as Record<string, unknown>;
+  if (preview !== undefined && (typeof preview !== "string" || !SEALED_PREVIEW_PATTERN.test(preview))) return { problem: "The pack's sealed preview is not valid." };
+  const encrypted = checkEncrypted(hint);
   if (encrypted === null) return { problem: "The pack's encrypted details need a contentSalt and a name, a linkSalt or both." };
   const { files } = parsed;
   if (!Array.isArray(files) || files.length < 2) return { problem: "The pack has no files." };
@@ -116,6 +119,7 @@ function checkEncryptedIndex(parsed: { encrypted?: unknown; files?: unknown }, d
     expectedOffset += length;
   }
   if (expectedOffset !== dataLength) return { problem: "The pack's file lengths do not add up to the upload size." };
+  if (typeof preview === "string") encrypted.preview = preview;
   return { index: { spa: false, files: entries, encrypted } };
 }
 

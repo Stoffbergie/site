@@ -1,4 +1,4 @@
-import { fetchMeta, forgetKey, importLinkKey, openDeploy, readKey, saveKey, WrongKey, type LinkKey } from "./site";
+import { fetchMeta, forgetKey, importLinkKey, openDeploy, previewPath, readKey, saveKey, WrongKey, type LinkKey } from "./site";
 
 type State = "private" | "wrong" | "unsupported" | "failed" | "stuck";
 
@@ -26,8 +26,12 @@ function readLink(): Link {
   return { key: match[1], anchor: match[2] ?? "" };
 }
 
+let linkPreviewPath: string | null = null;
+
 function pageAddress(): string {
-  return `${location.origin}${location.pathname}${location.search}`;
+  let pathname = location.pathname;
+  if (pathname === linkPreviewPath) pathname = "/";
+  return `${location.origin}${pathname}${location.search}`;
 }
 
 function withAnchor(anchor: string): string {
@@ -179,6 +183,7 @@ async function boot(): Promise<void> {
     return;
   }
 
+  linkPreviewPath = await previewPath(key);
   const keyIsStored = stored !== null && key.fingerprint === stored.fingerprint;
   if (!controlledAlready || !keyIsStored) {
     if (!(await keyOpensSite(key))) {

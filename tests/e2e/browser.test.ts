@@ -50,6 +50,22 @@ async function waitForHeading(page: Page, text: string): Promise<void> {
   await page.waitForFunction(`document.querySelector("h1")?.textContent === ${JSON.stringify(text)}`);
 }
 
+test("a private link with a preview key opens the site at / without the key or the preview path", async () => {
+  const name = uniqueName("previewed");
+  const { url } = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": "<title>Shared plan</title><h1>Opened home</h1>" })]);
+  assert.match(url, /\/[A-Za-z0-9_-]{16}#/);
+  const page = await newPage();
+  await page.goto(browserUrl(url));
+  await waitForHeading(page, "Opened home");
+  const opened = new URL(page.url());
+  assert.equal(opened.pathname, "/");
+  assert.equal(opened.hash, "");
+  await page.goto(browserUrl(url));
+  await waitForHeading(page, "Opened home");
+  assert.equal(new URL(page.url()).pathname, "/");
+  await page.context().close();
+});
+
 test("an encrypted link opens the whole site in a browser", async () => {
   const root = folder({
     "index.html": `<!doctype html><link rel="stylesheet" href="/style.css"><script src="/app.js"></script><h1>Private home</h1><img id="logo" src="/logo.png"><a href="/about">About</a>`,

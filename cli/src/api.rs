@@ -37,6 +37,8 @@ pub struct NameEntry {
     pub encrypted: bool,
     #[serde(default, rename = "linkSalt")]
     pub link_salt: Option<String>,
+    #[serde(default)]
+    pub preview: bool,
 }
 
 #[derive(Deserialize)]
@@ -44,12 +46,15 @@ pub struct NameEntry {
 pub struct LinkHint {
     pub name: Option<String>,
     pub link_salt: Option<String>,
+    #[serde(default)]
+    pub preview: bool,
 }
 
 pub struct Pointed {
     pub url: String,
     pub encrypted: bool,
     pub link_salt: Option<String>,
+    pub preview: bool,
 }
 
 #[derive(Deserialize)]
@@ -368,6 +373,7 @@ pub fn point(key: &str, name: &str, id: &str) -> Result<Pointed> {
     })?;
     let response = refused_or(response)?;
     let encrypted = response.headers().contains_key("x-site-encrypted");
+    let preview = response.headers().contains_key("x-site-preview");
     let link_salt = response
         .headers()
         .get("x-site-link-salt")
@@ -378,6 +384,7 @@ pub fn point(key: &str, name: &str, id: &str) -> Result<Pointed> {
         url,
         encrypted,
         link_salt,
+        preview,
     })
 }
 

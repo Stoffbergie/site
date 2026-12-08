@@ -6,6 +6,7 @@ import { siteIcon } from "./icon";
 import { isDeployId, nameProblem } from "./names";
 import type { PackFile } from "./pack";
 import { fileListPage, privateSitePage } from "./pages";
+import { openPreview } from "./preview";
 import { decodePath, iconShapeAt, isReserved, parseRange, redirectLocation, type IconShape } from "./resolve";
 import { applyHeaderRules, isConfigFile, route } from "./rules";
 import { deployKey, EDGE_SECONDS, EXPIRES_HEADER, expiryOf, loadDeploy, readPointer, type Deploy } from "./storage";
@@ -80,7 +81,9 @@ async function serveEncrypted(request: Request, env: Env, ctx: ExecutionContext,
   if (pathname === "/__site/boot.js") return script(bootSource, {});
   if (pathname === "/__site/meta") {
     const entries = deploy.index.files.map((file) => file.length);
-    return Response.json({ id: deploy.id, encrypted: deploy.index.encrypted, entries }, { headers: { "Cache-Control": REVALIDATE, "X-Content-Type-Options": "nosniff" } });
+    const encrypted = { ...deploy.index.encrypted };
+    delete encrypted.preview;
+    return Response.json({ id: deploy.id, encrypted, entries }, { headers: { "Cache-Control": REVALIDATE, "X-Content-Type-Options": "nosniff" } });
   }
   const entry = ENTRY_PATH.exec(pathname);
   if (entry !== null) {
@@ -91,11 +94,16 @@ async function serveEncrypted(request: Request, env: Env, ctx: ExecutionContext,
   const iconShape = iconShapeAt(pathname);
   const openingPage = request.headers.get("sec-fetch-dest") === "document";
   if (iconShape !== null && !openingPage) return generatedIcon(request, label, iconShape);
+  const preview = deploy.index.encrypted ? await openPreview(deploy.index.encrypted, pathname) : null;
   let title = "Private site";
   if (named) title = label;
+  if (preview?.title !== undefined) title = preview.title;
+  const description = preview?.description ?? "A private site. Only the full link, with its key after #, opens it.";
   const image = new URL("/apple-touch-icon.png", request.url).href;
-  return new Response(privateSitePage({ title, image }), {
-    headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": REVALIDATE, "Referrer-Policy": "no-referrer", "X-Site-Bootstrap": "1" }
+  let cacheControl = REVALIDATE;
+  if (preview !== null) cacheControl = "private, no-store, no-transform";
+  return new Response(privateSitePage({ title, description, image }), {
+    headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": cacheControl, "Referrer-Policy": "no-referrer", "X-Site-Bootstrap": "1" }
   });
 }
 

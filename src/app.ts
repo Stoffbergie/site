@@ -7,6 +7,7 @@ import {
   deployKey,
   encryptedName,
   holdsTooMuch,
+  hasPreview,
   isEncrypted,
   linkSaltOf,
   MAX_DEPLOYS,
@@ -31,6 +32,7 @@ type Claim = { etag: string | null; pointedId: string | null };
 type Refusal = "holds encrypted" | "link replaced" | "link changed";
 type Pointing = "pointed" | "lost" | Refusal;
 type LinkHint = { name?: string; linkSalt?: string };
+type ListedHint = LinkHint & { preview?: true };
 
 const RELEASED_BY_ADMIN = "admin";
 const POINTER_ATTEMPTS = 5;
@@ -89,9 +91,11 @@ app.get("/list", async (c) => {
       const url = siteUrl(name, c.env.SITE_DOMAIN);
       const target = id === null ? undefined : encryptedDeploys.get(id);
       if (target === undefined) return { name, url, id, encrypted: false };
+      const entry: { name: string; url: string; id: string | null; encrypted: true; linkSalt?: string; preview?: true } = { name, url, id, encrypted: true };
       const linkSalt = linkSaltOf(target);
-      if (linkSalt !== null) return { name, url, id, encrypted: true, linkSalt };
-      return { name, url, id, encrypted: true };
+      if (linkSalt !== null) entry.linkSalt = linkSalt;
+      if (hasPreview(target)) entry.preview = true;
+      return entry;
     }),
     deploys: newestFirst.map((object) => {
       const id = idOf(object);
@@ -130,6 +134,7 @@ app.put("/names/:name", async (c) => {
   if (targetEncrypted) headers["X-Site-Encrypted"] = "true";
   const targetLinkSalt = linkSaltOf(target);
   if (targetEncrypted && targetLinkSalt !== null) headers["X-Site-Link-Salt"] = targetLinkSalt;
+  if (targetEncrypted && hasPreview(target)) headers["X-Site-Preview"] = "true";
   return text(`${siteUrl(name, c.env.SITE_DOMAIN)}\n`, 200, headers);
 });
 
@@ -342,13 +347,15 @@ function idOf(object: R2Object): string {
   return object.key.split("/").pop() ?? "";
 }
 
-function linkHintOf(object: R2Object): LinkHint | null {
+function linkHintOf(object: R2Object): ListedHint | null {
   const name = encryptedName(object);
   const linkSalt = linkSaltOf(object);
-  if (name !== null && linkSalt !== null) return { name, linkSalt };
-  if (name !== null) return { name };
-  if (linkSalt !== null) return { linkSalt };
-  return null;
+  if (name === null && linkSalt === null) return null;
+  const hint: ListedHint = {};
+  if (name !== null) hint.name = name;
+  if (linkSalt !== null) hint.linkSalt = linkSalt;
+  if (hasPreview(object)) hint.preview = true;
+  return hint;
 }
 
 function deployed(c: AppContext, stored: Stored, name: string | undefined): Response {

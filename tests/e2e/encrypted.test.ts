@@ -83,6 +83,41 @@ test("a link preview of a private site shows its name and icon and nothing from 
   assert.match((await visit(hostOf(unnamed), "/")).text, /<meta property="og:title" content="Private site">/);
 });
 
+test("a private link carries a preview key in its path that shows the page's own title, sealed at rest", async () => {
+  const home = newHome();
+  const name = uniqueName("sealed");
+  const page = `<!doctype html><head><title>Fallback</title><meta property="og:title" content="Q3 &amp; &quot;plans&quot; <draft>"><meta name="description" content="For the team only"></head><h1>Hidden body</h1>`;
+  const { url, run } = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": page })], { home });
+  const shape = new RegExp(`^https://${name}\\.site\\.localhost/([A-Za-z0-9_-]{16})#[A-Za-z0-9_-]{43}$`);
+  const token = shape.exec(url)?.[1] as string;
+  assert.ok(token, url);
+  assert.match(run.stderr, new RegExp(`^https://[a-z0-9]{8}\\.site\\.localhost/${token}#`, "m"));
+  const origin = new URL(url).origin;
+
+  const previewed = await visit(origin, `/${token}`);
+  assert.match(previewed.text, /<meta property="og:title" content="Q3 &amp; &quot;plans&quot; &lt;draft&gt;">/);
+  assert.match(previewed.text, /<meta property="og:description" content="For the team only">/);
+  assert.equal(previewed.headers["cache-control"], "private, no-store, no-transform");
+  assert.doesNotMatch(previewed.text, /Hidden body|Fallback/);
+
+  for (const path of ["/", `/${token.slice(0, 15)}A`, "/about"]) {
+    const bare = (await visit(origin, path)).text;
+    assert.match(bare, new RegExp(`<meta property="og:title" content="${name}">`), path);
+    assert.doesNotMatch(bare, /Q3|For the team/, path);
+  }
+  const meta = await visit(origin, "/__site/meta");
+  assert.doesNotMatch(meta.text, /preview|Q3|For the team/);
+
+  const listed = (await runCli(["ls"], { home })).stdout;
+  assert.ok(listed.includes(url), listed);
+  const id = /https:\/\/([a-z0-9]{8})\./.exec(run.stderr)?.[1] as string;
+  assert.ok(listed.includes(`${idUrl(id)}/${token}#`), listed);
+  const untitled = await deploy(["--no-copy", "-e", "-n", name, folder({ "index.html": "<h1>No title</h1>" })], { home });
+  assert.equal(untitled.url, url.replace(`/${token}#`, "/#"));
+  const pointed = await runCli(["point", name, id], { home });
+  assert.equal(pointed.stdout.trim(), url);
+});
+
 test("a named encrypted link is the same after every redeploy and on a second machine", async () => {
   const laptop = newHome();
   const name = uniqueName("private");
