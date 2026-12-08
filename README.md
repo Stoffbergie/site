@@ -63,6 +63,7 @@ Download a binary for macOS, Linux or Windows from [Releases](https://github.com
 | Deploy it under a name          | `site dist -n todo`                |
 | Keep it private                 | `site dist -e`                     |
 | Replace a private name's link   | `site dist -e -n todo --new-link`  |
+| Give a private link a preview   | `site dist -e --title 'Q3 plan'`   |
 | Deploy loose files at the root  | `site index.html style.css`        |
 | Deploy command output as a page | `cat page.html \| site -`          |
 | A single-page app               | `site dist --spa`                  |
@@ -114,6 +115,7 @@ What it protects and what it doesn't:
 
 - Anyone with the full link can read the site. Share it like a password.
 - The server, and anyone with only the URL before `#`, cannot. They get a page saying the site is private.
+- Chat apps and other link previews fetch the URL without the key, so they show the site's name, or "Private site" for an unnamed one, with its drawn icon. To show more, add `--title` and `--description`: `site dist -e -n todo --title 'Q3 plan' --description 'Draft for the team'`. Those two are stored and served unencrypted, so anyone with the URL before `#` can read them, preview services keep their own copies, and replacing the link does not take them back. Put nothing in them you would not put in the name. Each deploy carries its own, so pass them again when you redeploy.
 - The address of a page someone opens directly or hard-reloads reaches the server as a request path, like any URL. Contents, and the names of everything else, do not.
 - Re-opening the full link in a tab that already shows the site leaves the key in the address bar, where the page's scripts can read it, until the next navigation.
 - To take access away from a named site, deploy with `site dist -e -n todo --new-link`. It prints a new link and the old one stops opening the name; later deploys keep the new link. Remove the deploys made under the old link with `site rm`, since the old link still opens them at their own addresses. `site point` back at one of those deploys brings its old link back with it. An unnamed site has its own link; remove it with `site rm`. Older CLIs print the old link for a replaced name and refuse to deploy to it; update the CLI.

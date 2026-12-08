@@ -16,9 +16,13 @@ const MAX_TYPE_LENGTH = 200;
 
 const ENTRY_TYPE = "application/octet-stream";
 const SALT_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+const MAX_PREVIEW_TITLE = 120;
+const MAX_PREVIEW_DESCRIPTION = 300;
+const CONTROL_CHARACTER = /\p{Cc}/u;
 
 export type PackFile = { path: string; offset: number; length: number; type: string; gzip: boolean; br?: boolean; origin?: string };
-export type Encrypted = { name?: string; linkSalt?: string; contentSalt: string };
+export type Preview = { title?: string; description?: string };
+export type Encrypted = { name?: string; linkSalt?: string; contentSalt: string; preview?: Preview };
 export type PackIndex = { spa: boolean; files: PackFile[]; encrypted?: Encrypted; rules?: SiteRules };
 export type IndexCheck = { index: PackIndex } | { problem: string };
 
@@ -98,7 +102,12 @@ export function checkIndex(json: Uint8Array, dataLength: number): IndexCheck {
 
 function checkEncryptedIndex(parsed: { encrypted?: unknown; files?: unknown }, dataLength: number): IndexCheck {
   if ("rules" in parsed) return { problem: "An encrypted pack keeps its rules in the sealed index only." };
-  const encrypted = checkEncrypted(parsed.encrypted);
+  const { preview: previewValue, ...hint } = (parsed.encrypted ?? {}) as Record<string, unknown>;
+  const preview = checkPreview(previewValue);
+  if (previewValue !== undefined && preview === null) {
+    return { problem: `The pack's preview needs a title of up to ${MAX_PREVIEW_TITLE} characters, a description of up to ${MAX_PREVIEW_DESCRIPTION} or both, each on one line.` };
+  }
+  const encrypted = checkEncrypted(hint);
   if (encrypted === null) return { problem: "The pack's encrypted details need a contentSalt and a name, a linkSalt or both." };
   const { files } = parsed;
   if (!Array.isArray(files) || files.length < 2) return { problem: "The pack has no files." };
@@ -116,7 +125,29 @@ function checkEncryptedIndex(parsed: { encrypted?: unknown; files?: unknown }, d
     expectedOffset += length;
   }
   if (expectedOffset !== dataLength) return { problem: "The pack's file lengths do not add up to the upload size." };
+  if (preview !== null) encrypted.preview = preview;
   return { index: { spa: false, files: entries, encrypted } };
+}
+
+function checkPreview(value: unknown): Preview | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { title, description } = value as { title?: unknown; description?: unknown };
+  const preview: Preview = {};
+  if (title !== undefined) {
+    if (!previewText(title, MAX_PREVIEW_TITLE)) return null;
+    preview.title = title;
+  }
+  if (description !== undefined) {
+    if (!previewText(description, MAX_PREVIEW_DESCRIPTION)) return null;
+    preview.description = description;
+  }
+  if (Object.keys(value).length !== Object.keys(preview).length || Object.keys(preview).length === 0) return null;
+  return preview;
+}
+
+function previewText(text: unknown, limit: number): text is string {
+  if (typeof text !== "string") return false;
+  return text.trim() !== "" && text.length <= limit && !CONTROL_CHARACTER.test(text);
 }
 
 function checkEncrypted(value: unknown): Encrypted | null {

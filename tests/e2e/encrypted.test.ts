@@ -83,6 +83,71 @@ test("a link preview of a private site shows its name and icon and nothing from 
   assert.match((await visit(hostOf(unnamed), "/")).text, /<meta property="og:title" content="Private site">/);
 });
 
+test("a title and description the publisher picks show in link previews, unencrypted, and only on that deploy", async () => {
+  const home = newHome();
+  const name = uniqueName("titled");
+  const root = folder({ "index.html": "<title>Hidden</title><h1>Hidden</h1>" });
+  const titled = await deploy(["--no-copy", "-e", "-n", name, "--title", 'Q3 <plan> & "notes"', "--description", "Draft for the team", root], { home });
+  const host = hostOf(titled.url);
+  const page = (await visit(host, "/")).text;
+  assert.match(page, /<title>Q3 &lt;plan&gt; &amp; &quot;notes&quot;<\/title>/);
+  assert.match(page, /<meta property="og:title" content="Q3 &lt;plan&gt; &amp; &quot;notes&quot;">/);
+  assert.match(page, /<meta property="og:description" content="Draft for the team">/);
+  assert.doesNotMatch(page, /Hidden/);
+
+  const described = await deploy(["--no-copy", "-e", "-n", name, "--description", "Only a description", root], { home });
+  assert.equal(described.url, titled.url);
+  const describedPage = (await visit(host, "/")).text;
+  assert.match(describedPage, new RegExp(`<meta property="og:title" content="${name}">`));
+  assert.match(describedPage, /<meta property="og:description" content="Only a description">/);
+
+  await deploy(["--no-copy", "-e", "-n", name, root], { home });
+  assert.match((await visit(host, "/")).text, /<meta property="og:description" content="A private site\./);
+
+  const public_ = await runCli(["--no-copy", "--title", "Plan", root], { home });
+  assert.equal(public_.code, 2);
+  assert.match(public_.stderr, /--encrypt/);
+  for (const [flag, text] of [
+    ["--title", "x".repeat(121)],
+    ["--description", "x".repeat(301)],
+    ["--title", "two\nlines"],
+    ["--title", "  "]
+  ]) {
+    const refused = await runCli(["--no-copy", "-e", flag, text, root], { home });
+    assert.equal(refused.code, 1, `${flag} ${JSON.stringify(text)}`);
+    assert.match(refused.stderr, new RegExp(`^site: ${flag} takes 1 to \\d+ characters on one line`));
+  }
+
+  const key = await apiKeyOf(home);
+  const packWith = (preview: unknown, place: "encrypted" | "top" = "encrypted") => {
+    const encrypted: Record<string, unknown> = { linkSalt: "B".repeat(22), contentSalt: "A".repeat(22) };
+    const outer: Record<string, unknown> = {
+      encrypted,
+      files: [
+        { offset: 0, length: 20 },
+        { offset: 20, length: 20 }
+      ]
+    };
+    if (place === "encrypted") encrypted.preview = preview;
+    else outer.preview = preview;
+    const index = Buffer.from(JSON.stringify(outer));
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(index.byteLength);
+    return Buffer.concat([Buffer.from("SITEPACK1\n"), length, index, randomBytes(40)]);
+  };
+  for (const preview of [{}, { title: "" }, { title: 7 }, { title: "x".repeat(121) }, { title: "a\u0007b" }, { title: "Plan", image: "https://example.com/x.png" }, "Plan"]) {
+    const refused = await upload("/", packWith(preview), { authorization: `Bearer ${key}` });
+    assert.equal(refused.status, 400, JSON.stringify(preview));
+    assert.match(refused.text, /preview/);
+  }
+  const accepted = await upload("/", packWith({ title: "Plan" }), { authorization: `Bearer ${key}` });
+  assert.equal(accepted.status, 201, accepted.text);
+  assert.match((await visit(accepted.text.trim(), "/")).text, /<meta property="og:title" content="Plan">/);
+  const outside = await upload("/", packWith({ title: "Ignored" }, "top"), { authorization: `Bearer ${key}` });
+  assert.equal(outside.status, 201, outside.text);
+  assert.match((await visit(outside.text.trim(), "/")).text, /<meta property="og:title" content="Private site">/);
+});
+
 test("a named encrypted link is the same after every redeploy and on a second machine", async () => {
   const laptop = newHome();
   const name = uniqueName("private");

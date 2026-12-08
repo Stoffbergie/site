@@ -93,19 +93,29 @@ struct StoredEntry<'a> {
 }
 
 #[derive(Serialize)]
-struct EncryptedIndex {
-    encrypted: Encrypted,
+struct EncryptedIndex<'a> {
+    encrypted: Encrypted<'a>,
     files: Vec<OpaqueEntry>,
 }
 
 #[derive(Serialize)]
+pub struct Preview {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Encrypted {
+struct Encrypted<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     link_salt: Option<String>,
     content_salt: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview: Option<&'a Preview>,
 }
 
 #[derive(Serialize)]
@@ -382,6 +392,7 @@ impl Pack {
         sources: &[(String, Source)],
         spa: bool,
         link_key: Option<&LinkKey>,
+        preview: Option<&Preview>,
         known: &Known,
     ) -> Result<Pack> {
         if link_key.is_some() {
@@ -444,7 +455,15 @@ impl Pack {
         }
         let (header, bodies, data_length) = match link_key {
             None => compact(spa, &inspected, &placed, bodies, &mut rules)?,
-            Some(link_key) => seal(spa, &inspected, &placed, rules.as_ref(), bodies, link_key)?,
+            Some(link_key) => seal(
+                spa,
+                &inspected,
+                &placed,
+                rules.as_ref(),
+                bodies,
+                link_key,
+                preview,
+            )?,
         };
         if let Some(summary) = rules.as_ref().and_then(Rules::summary) {
             crate::output::note(&summary);
@@ -607,6 +626,7 @@ fn seal(
     rules: Option<&Rules>,
     files: Vec<Body>,
     link_key: &LinkKey,
+    preview: Option<&Preview>,
 ) -> Result<Assembled> {
     let content_salt = crypto::random_salt()?;
     let sealer = link_key.sealer(&content_salt)?;
@@ -647,6 +667,7 @@ fn seal(
             name,
             link_salt,
             content_salt,
+            preview,
         },
         files: entries,
     })?;

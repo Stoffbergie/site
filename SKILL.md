@@ -27,7 +27,7 @@ url=$(site --no-copy dist)
 
 ## Private sites
 
-Pass `-e` when the content is private or the user asks. Only the full link, with the key after `#`, opens the site, in a browser with JavaScript. The link is the secret: give it only to the user and never log it. Plain fetches of a private site get a "this site is private" page, so verify it in a browser or say that only the deploy was verified.
+Pass `-e` when the content is private or the user asks. Only the full link, with the key after `#`, opens the site, in a browser with JavaScript. The link is the secret: give it only to the user and never log it. Plain fetches of a private site get a "this site is private" page, so verify it in a browser or say that only the deploy was verified. Link previews show only the name, or what `--title` and `--description` set; those two are not encrypted, so leave them out unless the user asks for a preview, and never put private details in them.
 
 ## Names
 

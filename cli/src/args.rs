@@ -6,6 +6,8 @@ pub enum Command {
         spa: bool,
         no_copy: bool,
         new_link: bool,
+        title: Option<String>,
+        description: Option<String>,
     },
     Ls,
     Point {
@@ -36,13 +38,15 @@ Arguments:
   [PATHS]...  A folder, files, or - for stdin
 
 Options:
-  -n, --name <NAME>  Point this name at the deploy, like todo for todo.site.stoff.dev
-  -e, --encrypt      Encrypt the site on this machine; only the printed link, with its key after #, opens it
-      --spa          Serve index.html for unknown paths without a file extension
-      --no-copy      Leave the clipboard unchanged after deploying
-      --new-link     With -e -n, replace the name's link; the old link stops opening it
-  -h, --help         Print help
-  -V, --version      Print version
+  -n, --name <NAME>         Point this name at the deploy, like todo for todo.site.stoff.dev
+  -e, --encrypt             Encrypt the site on this machine; only the printed link, with its key after #, opens it
+      --spa                 Serve index.html for unknown paths without a file extension
+      --no-copy             Leave the clipboard unchanged after deploying
+      --new-link            With -e -n, replace the name's link; the old link stops opening it
+      --title <TEXT>        With -e, show this title in link previews; it is not encrypted
+      --description <TEXT>  With -e, show this text in link previews; it is not encrypted
+  -h, --help                Print help
+  -V, --version             Print version
 
 Examples:
   site dist                      Deploy a folder and print its URL
@@ -63,6 +67,8 @@ const ENCRYPT: usize = 1;
 const SPA: usize = 2;
 const NO_COPY: usize = 3;
 const NEW_LINK: usize = 4;
+const TITLE: usize = 5;
+const DESCRIPTION: usize = 6;
 
 const ROOT_USAGE: &str = "site [OPTIONS] [PATHS]...\n       site <COMMAND>";
 const MORE_INFORMATION: &str = "For more information, try '--help'.";
@@ -143,6 +149,20 @@ const ROOT: Spec = Spec {
             short: None,
             action: Action::Flag,
             shown: "--new-link",
+            grouped: true,
+        },
+        Flag {
+            long: "title",
+            short: None,
+            action: Action::Value,
+            shown: "--title <TEXT>",
+            grouped: true,
+        },
+        Flag {
+            long: "description",
+            short: None,
+            action: Action::Value,
+            shown: "--description <TEXT>",
             grouped: true,
         },
         HELP_FLAG,
@@ -292,6 +312,8 @@ fn parse_arguments(arguments: &[String], invalid: &[bool]) -> Result<Command, St
     }
     parser.finish()?;
     parser.require_with(NEW_LINK, &[NAME, ENCRYPT])?;
+    parser.require_with(TITLE, &[ENCRYPT])?;
+    parser.require_with(DESCRIPTION, &[ENCRYPT])?;
     let mut paths = Vec::new();
     if let Some(values) = parser.positional_values.first() {
         paths = values.clone();
@@ -303,6 +325,8 @@ fn parse_arguments(arguments: &[String], invalid: &[bool]) -> Result<Command, St
         spa: parser.is_set(SPA),
         no_copy: parser.is_set(NO_COPY),
         new_link: parser.is_set(NEW_LINK),
+        title: parser.flag_value(TITLE),
+        description: parser.flag_value(DESCRIPTION),
     })
 }
 

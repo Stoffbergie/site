@@ -14,6 +14,8 @@ mod reuse;
 mod rules;
 mod types;
 
+const MAX_PREVIEW_TITLE: usize = 120;
+const MAX_PREVIEW_DESCRIPTION: usize = 300;
 const PRIVATE_LINKS_NEED_WHOLE_KEY: &str = "Private links need the whole key, including the part after the dot; use the key that made them";
 
 fn main() {
@@ -68,8 +70,39 @@ fn run(command: Command) -> Result<()> {
             spa,
             no_copy,
             new_link,
-        } => deploy(paths, name, spa, no_copy, encrypt, new_link),
+            title,
+            description,
+        } => {
+            let preview = preview(title, description)?;
+            deploy(paths, name, spa, no_copy, encrypt, new_link, preview)
+        }
     }
+}
+
+fn preview(title: Option<String>, description: Option<String>) -> Result<Option<pack::Preview>> {
+    if title.is_none() && description.is_none() {
+        return Ok(None);
+    }
+    check_preview_text("--title", title.as_deref(), MAX_PREVIEW_TITLE)?;
+    check_preview_text(
+        "--description",
+        description.as_deref(),
+        MAX_PREVIEW_DESCRIPTION,
+    )?;
+    Ok(Some(pack::Preview { title, description }))
+}
+
+fn check_preview_text(flag: &str, text: Option<&str>, limit: usize) -> Result<()> {
+    let Some(text) = text else {
+        return Ok(());
+    };
+    let blank = text.trim().is_empty();
+    let too_long = text.encode_utf16().count() > limit;
+    let control = text.chars().any(char::is_control);
+    if blank || too_long || control {
+        anyhow::bail!("{flag} takes 1 to {limit} characters on one line");
+    }
+    Ok(())
 }
 
 fn deploy(
@@ -79,6 +112,7 @@ fn deploy(
     no_copy: bool,
     encrypt: bool,
     new_link: bool,
+    preview: Option<pack::Preview>,
 ) -> Result<()> {
     let sources = pack::sources(&paths)?;
     let key = config::key()?;
@@ -100,13 +134,13 @@ fn deploy(
     if link_key.is_none() {
         known = reuse::known(&server, &key.api);
     }
-    let pack = pack::Pack::build(&sources, spa, link_key.as_ref(), &known)?;
+    let pack = pack::Pack::build(&sources, spa, link_key.as_ref(), preview.as_ref(), &known)?;
     let mut files = pack.files.clone();
     let reused = pack.reuses;
     let mut outcome = api::deploy(&key.api, pack, name.as_deref(), new_link)?;
     if reused && matches!(outcome, api::Outcome::Stale) {
         reuse::forget_all(&server, &key.api);
-        let fresh = pack::Pack::build(&sources, spa, None, &reuse::Known::new())?;
+        let fresh = pack::Pack::build(&sources, spa, None, None, &reuse::Known::new())?;
         files = fresh.files.clone();
         outcome = api::deploy(&key.api, fresh, name.as_deref(), new_link)?;
     }

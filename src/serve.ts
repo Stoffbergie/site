@@ -91,10 +91,13 @@ async function serveEncrypted(request: Request, env: Env, ctx: ExecutionContext,
   const iconShape = iconShapeAt(pathname);
   const openingPage = request.headers.get("sec-fetch-dest") === "document";
   if (iconShape !== null && !openingPage) return generatedIcon(request, label, iconShape);
+  const preview = deploy.index.encrypted?.preview;
   let title = "Private site";
   if (named) title = label;
+  if (preview?.title !== undefined) title = preview.title;
+  const description = preview?.description ?? "A private site. Only the full link, with its key after #, opens it.";
   const image = new URL("/apple-touch-icon.png", request.url).href;
-  return new Response(privateSitePage({ title, image }), {
+  return new Response(privateSitePage({ title, description, image }), {
     headers: { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": REVALIDATE, "Referrer-Policy": "no-referrer", "X-Site-Bootstrap": "1" }
   });
 }
