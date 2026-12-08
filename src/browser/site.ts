@@ -4,6 +4,8 @@ export const CHUNK_SIZE = 1024 * 1024;
 export const TAG_SIZE = 16;
 export const SEALED_CHUNK_SIZE = CHUNK_SIZE + TAG_SIZE;
 const CONTENT_INFO = new TextEncoder().encode("site content v1");
+const PREVIEW_TOKEN_INFO = new TextEncoder().encode("site preview token v1");
+const PREVIEW_TOKEN_BYTES = 12;
 const DATABASE = "site";
 const STORE = "keys";
 const KEY_ENTRY = "link";
@@ -44,6 +46,12 @@ export async function openDeploy(meta: Meta, key: LinkKey): Promise<Site> {
   }
   const index = JSON.parse(new TextDecoder().decode(plainIndex)) as { spa: boolean; files: SealedFile[]; rules?: unknown };
   return { id: meta.id, key, spa: index.spa, files: index.files, byPath: byPathOf(index.files), contentKey, rules: index.rules };
+}
+
+export async function previewPath(key: LinkKey): Promise<string> {
+  const derived = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: PREVIEW_TOKEN_INFO }, key.base, { name: "AES-GCM", length: 128 }, true, ["encrypt"]);
+  const bytes = new Uint8Array(await crypto.subtle.exportKey("raw", derived));
+  return `/${toBase64Url(bytes.subarray(0, PREVIEW_TOKEN_BYTES))}`;
 }
 
 async function deriveContentKey(base: CryptoKey, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {

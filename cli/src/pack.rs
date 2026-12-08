@@ -2,6 +2,7 @@ use crate::api::Progress;
 use crate::charset::{fit_charset, fit_charset_streamed};
 use crate::crypto::{self, LinkHint, LinkKey, Sealer};
 use crate::dotfiles::{self, DotName};
+use crate::preview::{self, PAGE_HEAD_BYTES, Preview};
 use crate::reuse::{Earlier, Known, StoredFile, content_hash, hash_hex};
 use crate::rules::{self, Rules};
 use crate::types;
@@ -106,6 +107,8 @@ struct Encrypted {
     #[serde(skip_serializing_if = "Option::is_none")]
     link_salt: Option<String>,
     content_salt: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -375,6 +378,7 @@ pub struct Pack {
     pub total: u64,
     pub files: Vec<StoredFile>,
     pub reuses: bool,
+    pub preview: bool,
 }
 
 impl Pack {
@@ -442,9 +446,23 @@ impl Pack {
                 MAX_INDEX_BYTES.saturating_sub(stored_index_length(spa, &inspected, &placed)?);
             rules = site_rules(rule_texts, &inspected, room);
         }
+        let mut preview = None;
+        let page = inspected.iter().find(|file| file.path == "index.html");
+        if let (Some(_), Some(page)) = (link_key, page) {
+            preview = page_preview(page)?;
+        }
+        let has_preview = preview.is_some();
         let (header, bodies, data_length) = match link_key {
             None => compact(spa, &inspected, &placed, bodies, &mut rules)?,
-            Some(link_key) => seal(spa, &inspected, &placed, rules.as_ref(), bodies, link_key)?,
+            Some(link_key) => seal(
+                spa,
+                &inspected,
+                &placed,
+                rules.as_ref(),
+                bodies,
+                link_key,
+                preview.as_ref(),
+            )?,
         };
         if let Some(summary) = rules.as_ref().and_then(Rules::summary) {
             crate::output::note(&summary);
@@ -463,6 +481,7 @@ impl Pack {
             total,
             files,
             reuses,
+            preview: has_preview,
         })
     }
 
@@ -607,8 +626,13 @@ fn seal(
     rules: Option<&Rules>,
     files: Vec<Body>,
     link_key: &LinkKey,
+    preview: Option<&Preview>,
 ) -> Result<Assembled> {
     let content_salt = crypto::random_salt()?;
+    let sealed_preview = match preview {
+        Some(preview) => Some(link_key.seal_preview(&content_salt, &serde_json::to_vec(preview)?)?),
+        None => None,
+    };
     let sealer = link_key.sealer(&content_salt)?;
     let sealed_index = serde_json::to_vec(&SealedIndex {
         spa,
@@ -647,6 +671,7 @@ fn seal(
             name,
             link_salt,
             content_salt,
+            preview: sealed_preview,
         },
         files: entries,
     })?;
@@ -662,6 +687,21 @@ fn seal(
         bodies.push(seal_body(entry as u32, body, &sealer, &spooler)?);
     }
     Ok((header, bodies, offset))
+}
+
+fn page_preview(page: &Inspected) -> Result<Option<Preview>> {
+    let head = match &page.content {
+        Content::Bytes(bytes) => bytes[..bytes.len().min(PAGE_HEAD_BYTES as usize)].to_vec(),
+        Content::File(path) => {
+            let mut head = Vec::new();
+            File::open(path)
+                .and_then(|file| file.take(PAGE_HEAD_BYTES).read_to_end(&mut head))
+                .with_context(|| format!("could not read {}", path.display()))?;
+            head
+        }
+        Content::Decoded(..) => return Ok(None),
+    };
+    Ok(preview::from_page(&head))
 }
 
 fn seal_body(entry: u32, body: &Body, sealer: &Sealer, spooler: &Spooler) -> Result<Body> {

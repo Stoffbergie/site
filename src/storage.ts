@@ -151,11 +151,16 @@ function linkHint(encrypted: Encrypted | undefined): Record<string, string> {
   const hint: Record<string, string> = {};
   if (encrypted?.name) hint.encryptedName = encrypted.name;
   if (encrypted?.linkSalt) hint.linkSalt = encrypted.linkSalt;
+  if (encrypted?.preview) hint.preview = "true";
   return hint;
 }
 
 export function isEncrypted(object: R2Object): boolean {
   return encryptedName(object) !== null || linkSaltOf(object) !== null;
+}
+
+export function hasPreview(object: R2Object): boolean {
+  return object.customMetadata?.preview === "true";
 }
 
 export function encryptedName(object: R2Object): string | null {

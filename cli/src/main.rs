@@ -10,6 +10,7 @@ mod crypto;
 mod dotfiles;
 mod output;
 mod pack;
+mod preview;
 mod reuse;
 mod rules;
 mod types;
@@ -35,8 +36,7 @@ fn run(command: Command) -> Result<()> {
                     Ok(secret) => {
                         let link_key =
                             LinkKey::for_name(secret, &name, pointed.link_salt.as_deref())?;
-                        let fragment = link_key.fragment();
-                        link = with_key(&pointed.url, &fragment);
+                        link = private_link(&pointed.url, &link_key, pointed.preview)?;
                     }
                     Err(_) => output::note(PRIVATE_LINKS_NEED_WHOLE_KEY),
                 }
@@ -103,6 +103,7 @@ fn deploy(
     let pack = pack::Pack::build(&sources, spa, link_key.as_ref(), &known)?;
     let mut files = pack.files.clone();
     let reused = pack.reuses;
+    let preview = pack.preview;
     let mut outcome = api::deploy(&key.api, pack, name.as_deref(), new_link)?;
     if reused && matches!(outcome, api::Outcome::Stale) {
         reuse::forget_all(&server, &key.api);
@@ -118,11 +119,10 @@ fn deploy(
         reuse::remember(&server, &key.api, &deployed.id, files);
     }
     if let Some(link_key) = &link_key {
-        let fragment = link_key.fragment();
-        deployed.url = with_key(&deployed.url, &fragment);
-        deployed.name_url = deployed
-            .name_url
-            .map(|name_url| with_key(&name_url, &fragment));
+        deployed.url = private_link(&deployed.url, link_key, preview)?;
+        if let Some(name_url) = &deployed.name_url {
+            deployed.name_url = Some(private_link(name_url, link_key, preview)?);
+        }
     }
     let summary = format!(
         "{} {} · {}",
@@ -159,8 +159,12 @@ fn current_link_salt(api_key: &str, name: &str) -> Result<Option<String>> {
     Ok(current.and_then(|entry| entry.link_salt))
 }
 
-fn with_key(url: &str, fragment: &str) -> String {
-    format!("{url}/#{fragment}")
+fn private_link(url: &str, link_key: &LinkKey, preview: bool) -> Result<String> {
+    let mut path = String::from("/");
+    if preview {
+        path = link_key.preview_path()?;
+    }
+    Ok(format!("{url}{path}#{}", link_key.fragment()))
 }
 
 fn list() -> Result<()> {
@@ -188,7 +192,7 @@ fn list() -> Result<()> {
                 if let Some(secret) = secret {
                     let link_key =
                         LinkKey::for_name(secret, &name.name, name.link_salt.as_deref())?;
-                    link = with_key(&name.url, &link_key.fragment());
+                    link = private_link(&name.url, &link_key, name.preview)?;
                 }
                 let details = format!("→ {target}  encrypted");
                 println!("{link:<40} {}", output::dim(&details));
@@ -225,7 +229,7 @@ fn list() -> Result<()> {
                             )
                         }
                     };
-                    link = with_key(&deploy.url, &link_key.fragment());
+                    link = private_link(&deploy.url, &link_key, hint.preview)?;
                 }
                 details.push_str("  encrypted");
             }

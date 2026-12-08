@@ -27,7 +27,7 @@ url=$(site --no-copy dist)
 
 ## Private sites
 
-Pass `-e` when the content is private or the user asks. Only the full link, with the key after `#`, opens the site, in a browser with JavaScript. The link is the secret: give it only to the user and never log it. Plain fetches of a private site get a "this site is private" page, so verify it in a browser or say that only the deploy was verified.
+Pass `-e` when the content is private or the user asks. Only the full link, with the key after `#`, opens the site, in a browser with JavaScript. The link is the secret: give it only to the user and never log it. Plain fetches of a private site get a "this site is private" page, so verify it in a browser or say that only the deploy was verified. When `index.html` has a title or description, the link carries a preview key in its path (`/<16 characters>#<key>`) so chat previews show them; share the whole link as printed.
 
 ## Names
 
