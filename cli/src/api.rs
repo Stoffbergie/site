@@ -60,6 +60,7 @@ pub struct Pointed {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeployEntry {
+    pub id: String,
     pub url: String,
     pub created_at: String,
     pub size: u64,

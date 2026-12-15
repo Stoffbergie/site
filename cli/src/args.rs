@@ -6,14 +6,19 @@ pub enum Command {
         spa: bool,
         no_copy: bool,
         new_link: bool,
+        json: bool,
     },
-    Ls,
+    Ls {
+        json: bool,
+    },
     Point {
         name: String,
         id: String,
+        json: bool,
     },
     Rm {
         target: String,
+        json: bool,
     },
     Key {
         key: Option<String>,
@@ -41,6 +46,7 @@ Options:
       --spa          Serve index.html for unknown paths without a file extension
       --no-copy      Leave the clipboard unchanged after deploying
       --new-link     With -e -n, replace the name's link; the old link stops opening it
+      --json         Print machine-readable JSON on stdout
   -h, --help         Print help
   -V, --version      Print version
 
@@ -63,6 +69,7 @@ const ENCRYPT: usize = 1;
 const SPA: usize = 2;
 const NO_COPY: usize = 3;
 const NEW_LINK: usize = 4;
+const JSON: usize = 5;
 
 const ROOT_USAGE: &str = "site [OPTIONS] [PATHS]...\n       site <COMMAND>";
 const MORE_INFORMATION: &str = "For more information, try '--help'.";
@@ -97,6 +104,14 @@ struct Spec {
     positionals: &'static [Positional],
     grouped: bool,
 }
+
+const JSON_FLAG: Flag = Flag {
+    long: "json",
+    short: None,
+    action: Action::Flag,
+    shown: "--json",
+    grouped: true,
+};
 
 const HELP_FLAG: Flag = Flag {
     long: "help",
@@ -145,6 +160,7 @@ const ROOT: Spec = Spec {
             shown: "--new-link",
             grouped: true,
         },
+        JSON_FLAG,
         HELP_FLAG,
         Flag {
             long: "version",
@@ -176,10 +192,10 @@ const SUBCOMMANDS: [Subcommand; 4] = [
         arguments: "",
         spec: Spec {
             bin: "site ls",
-            usage: "site ls",
-            flags: &[HELP_FLAG],
+            usage: "site ls [OPTIONS]",
+            flags: &[JSON_FLAG, HELP_FLAG],
             positionals: &[],
-            grouped: false,
+            grouped: true,
         },
     },
     Subcommand {
@@ -188,8 +204,8 @@ const SUBCOMMANDS: [Subcommand; 4] = [
         arguments: "  <NAME>  Name, like todo\n  <ID>    Deploy id, like k3m9xq2a",
         spec: Spec {
             bin: "site point",
-            usage: "site point <NAME> <ID>",
-            flags: &[HELP_FLAG],
+            usage: "site point [OPTIONS] <NAME> <ID>",
+            flags: &[JSON_FLAG, HELP_FLAG],
             positionals: &[
                 Positional {
                     name: "NAME",
@@ -211,8 +227,8 @@ const SUBCOMMANDS: [Subcommand; 4] = [
         arguments: "  <TARGET>  Deploy id or name",
         spec: Spec {
             bin: "site rm",
-            usage: "site rm <TARGET>",
-            flags: &[HELP_FLAG],
+            usage: "site rm [OPTIONS] <TARGET>",
+            flags: &[JSON_FLAG, HELP_FLAG],
             positionals: &[Positional {
                 name: "TARGET",
                 required: true,
@@ -303,6 +319,7 @@ fn parse_arguments(arguments: &[String], invalid: &[bool]) -> Result<Command, St
         spa: parser.is_set(SPA),
         no_copy: parser.is_set(NO_COPY),
         new_link: parser.is_set(NEW_LINK),
+        json: parser.is_set(JSON),
     })
 }
 
@@ -317,6 +334,12 @@ fn parse_subcommand(
         parser.take(argument, *argument_invalid)?;
     }
     parser.finish()?;
+    let json = subcommand
+        .spec
+        .flags
+        .iter()
+        .position(|flag| flag.long == "json")
+        .is_some_and(|index| parser.is_set(index));
     let mut values = parser
         .positional_values
         .iter()
@@ -324,13 +347,15 @@ fn parse_subcommand(
     let first = values.next().flatten();
     let second = values.next().flatten();
     let command = match subcommand.name {
-        "ls" => Command::Ls,
+        "ls" => Command::Ls { json },
         "point" => Command::Point {
             name: first.unwrap_or_default(),
             id: second.unwrap_or_default(),
+            json,
         },
         "rm" => Command::Rm {
             target: first.unwrap_or_default(),
+            json,
         },
         _ => Command::Key { key: first },
     };
@@ -385,7 +410,14 @@ fn help_for(subcommand: &Subcommand) -> String {
     if !subcommand.arguments.is_empty() {
         text.push_str(&format!("Arguments:\n{}\n\n", subcommand.arguments));
     }
-    text.push_str("Options:\n  -h, --help  Print help");
+    text.push_str("Options:");
+    for flag in subcommand.spec.flags {
+        match flag.long {
+            "json" => text.push_str("\n      --json  Print machine-readable JSON on stdout"),
+            "help" => text.push_str("\n  -h, --help  Print help"),
+            _ => {}
+        }
+    }
     text
 }
 

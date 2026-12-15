@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { test } from "vite-plus/test";
-import { deploy, folder, visit } from "../helpers/site";
+import { deploy, folder, newHome, runCli, visit } from "../helpers/site";
 
 const page = `<!doctype html><title>Home</title>${"<p>Static sites, live in one command.</p>".repeat(200)}`;
 
@@ -163,4 +163,45 @@ test("deployed sites are read-only and unknown hosts have no site", async () => 
   assert.equal((await visit(url, "/", { method: "POST" })).status, 405);
   assert.equal((await visit("https://zzzz2222.site.localhost", "/")).status, 404);
   assert.equal((await visit("https://nobody-here.site.localhost", "/")).status, 404);
+});
+
+test("--json prints machine-readable output for deploy, ls, point and rm", async () => {
+  const home = newHome();
+  const name = `json-${randomBytes(4).toString("hex")}`;
+  const first = await runCli(["--json", "--no-copy", "-n", name, folder({ "index.html": "v1" })], { home });
+  assert.equal(first.code, 0, first.stderr);
+  const firstJson = JSON.parse(first.stdout) as { id: string; url: string; name: string; nameUrl: string; link: string; files: number; encrypted: boolean };
+  assert.equal(firstJson.name, name);
+  assert.equal(firstJson.nameUrl, `https://${name}.site.localhost`);
+  assert.equal(firstJson.link, firstJson.nameUrl);
+  assert.equal(firstJson.files, 1);
+  assert.equal(firstJson.encrypted, false);
+
+  const second = await runCli(["--json", "--no-copy", "-n", name, folder({ "index.html": "v2" })], { home });
+  assert.equal(second.code, 0, second.stderr);
+  const secondJson = JSON.parse(second.stdout) as { id: string };
+
+  const listed = await runCli(["ls", "--json"], { home });
+  assert.equal(listed.code, 0, listed.stderr);
+  const listJson = JSON.parse(listed.stdout) as { names: Array<{ name: string; id: string }>; deploys: Array<{ id: string }> };
+  assert.equal(listJson.names[0]?.name, name);
+  assert.equal(listJson.names[0]?.id, secondJson.id);
+  assert.equal(listJson.deploys.length, 2);
+
+  const pointed = await runCli(["point", "--json", name, firstJson.id], { home });
+  assert.equal(pointed.code, 0, pointed.stderr);
+  const pointJson = JSON.parse(pointed.stdout) as { name: string; id: string; link: string };
+  assert.equal(pointJson.id, firstJson.id);
+  assert.equal(pointJson.link, firstJson.nameUrl);
+
+  const removed = await runCli(["rm", "--json", secondJson.id], { home });
+  assert.equal(removed.code, 0, removed.stderr);
+  const removeJson = JSON.parse(removed.stdout) as { target: string; action: string; cacheTtlSeconds: number };
+  assert.equal(removeJson.target, secondJson.id);
+  assert.equal(removeJson.action, "deleted");
+  assert.equal(removeJson.cacheTtlSeconds, 300);
+
+  const released = await runCli(["rm", "--json", name], { home });
+  assert.equal(released.code, 0, released.stderr);
+  assert.deepEqual(JSON.parse(released.stdout), { target: name, action: "released" });
 });

@@ -1,4 +1,5 @@
 const SOURCE_URL = "https://github.com/Stoffbergie/site";
+const RELEASES_URL = "https://github.com/Stoffbergie/site/releases/latest";
 const ISSUES_URL = "https://github.com/Stoffbergie/site/issues";
 const TAGLINE = "Static sites, live in one command.";
 const HEADLINE = "Put a folder on the web.";
@@ -40,15 +41,30 @@ type Row = [command: string, label: string, description: string];
 type Section = { title: string; rows: Row[] };
 
 const AUTOMATION_GUIDANCE =
-  "Agents and automation: deploy with site --no-copy <folder> and read the URL from stdout. The key in site key owns your deploys and names; never print, log or share it. Remove deploys you made for a one-off task with site rm <id> when the task is done. A link from site -e carries its key after #; share it only with people who should read the site.";
+  "Agents and automation: deploy with site --no-copy <folder> and read the URL from stdout (or pass --json on deploy, ls, point and rm for structured JSON output). Full agent guide: /SKILL.md (and /llms.txt). The key in site key owns your deploys and names; never print, log or share it. Remove deploys you made for a one-off task with site rm <id> when the task is done (removed deploys may stay cached for up to 5 minutes). A link from site -e carries its key after #; share it only with people who should read the site.";
 
 function usage(origin: string, domain: string): Section[] {
   return [
-    { title: "Install", rows: [["brew install stoffbergie/tap/site", "", "Install the site CLI with Homebrew on macOS or Linux."]] },
+    {
+      title: "Install",
+      rows: [
+        ["brew install stoffbergie/tap/site", "", "Install the site CLI with Homebrew on macOS or Linux."],
+        [
+          `curl -fsSL ${origin}/install.sh | sh`,
+          "One-line installer",
+          "Install a verified macOS or Linux release binary without Homebrew (set SITE_INSTALL_DIR=/path to choose the directory, default ~/.local/bin)."
+        ],
+        [RELEASES_URL, "Prebuilt binaries", "Download a macOS or Linux binary (for example site-x86_64-unknown-linux-gnu.tar.gz or site-aarch64-unknown-linux-gnu.tar.gz plus SHA256SUMS) directly."]
+      ]
+    },
     {
       title: "Use",
       rows: [
-        ["site dist", "Deploy a folder", `Upload a folder in one request and print a URL like https://k3m9xq2a.${domain}. Every deploy gets its own URL and never changes.`],
+        [
+          "site dist",
+          "Deploy a folder",
+          `Upload a folder in one request and print a URL like https://k3m9xq2a.${domain}. Every deploy gets its own URL and never changes. Dot-names such as .env are skipped automatically, except .well-known/.`
+        ],
         [
           "site dist -n todo",
           "Give it a name",
@@ -59,9 +75,13 @@ function usage(origin: string, domain: string): Section[] {
           "Keep it private",
           "Encrypt every file, name and type on this machine and print a link with the key after #. Only the full link opens the site, in a browser; the server stores ciphertext and never sees the key. With -n the link stays the same across redeploys. Anyone with the full link can read the site; to cut off access, deploy again with site dist -e -n todo --new-link, which prints a new link and stops the old one opening the name (later deploys keep the new link; site point back at an older deploy brings its link back), and remove the deploys made with the old link. Link previews show the page's title and description, sealed with a preview key in the link's path, before the #; the address without it shows only the name. Needs the CLI, not curl."
         ],
-        ["site ls", "Your sites", "List your names, the deploy each points at, and your deploys with their age, size and file count."],
+        ["site ls", "Your sites", "List your names, the deploy each points at, and your deploys with their age, size and file count. Add --json for machine-readable output."],
         ["site point todo k3m9xq2a", "Roll back", "Point a name at one of your earlier deploys."],
-        ["site rm k3m9xq2a", "Remove", "Delete a deploy, or release a name with site rm todo. A deploy a name points at stays until the name moves."]
+        [
+          "site rm k3m9xq2a",
+          "Remove",
+          "Delete a deploy, or release a name with site rm todo. A deploy a name points at stays until the name moves. Removed deploys may keep serving from cache for up to 5 minutes."
+        ]
       ]
     },
     {
@@ -74,6 +94,7 @@ function usage(origin: string, domain: string): Section[] {
           "Single-page apps",
           "Serve index.html for client-side routes, any path not ending in a file extension. Apps whose only page is index.html, with no 404.html, get this without the flag."
         ],
+        ["site dist --json", "JSON output", "Print machine-readable JSON on stdout (also works on site ls --json, site point --json and site rm --json)."],
         [
           "dist/_redirects, dist/_headers",
           "Redirects and headers",
@@ -92,9 +113,19 @@ function usage(origin: string, domain: string): Section[] {
           "Upload a single file; its type comes from the filename and it is served at / and under its name. Prints the URL. Without a key it is removed after 7 days."
         ],
         [
-          `curl -T page.html -H 'Authorization: Bearer <key before the dot>' '${origin}/?name=todo'`,
+          `curl -T page.html -H 'Authorization: Bearer <key before the dot>' '${origin}/page.html?name=todo'`,
           "Name it",
-          "Deploy with your key to own the deploy, keep it until you remove it, and claim or move a name."
+          "Deploy with a key to own the deploy, keep it until you remove it, and claim or move a name. Put the filename in the URL path before ?name= so its path and type are kept. Without the CLI, generate your own key: site_ plus 26 to 64 lowercase letters or digits (for example site_$(openssl rand -hex 16))."
+        ],
+        [
+          `curl -F 'index.html=@dist/index.html' -F 'assets/app.js=@dist/assets/app.js' ${origin}`,
+          "Deploy multiple files",
+          'Upload a multi-file site over HTTP without the CLI (up to 10 MB) via multipart/form-data (field name = relative path, optional -F spa=true) or POST JSON: Content-Type: application/json with {"files":{"index.html":"...","assets/app.js":"..."},"spa":false}. _redirects and _headers are parsed as rules and never served. Use base64 via {"content":"...","encoding":"base64"} or {"base64":"..."}. Add -H \'Accept: application/json\' for JSON output (includes link, skipped, warnings).'
+        ],
+        [
+          `curl -X POST ${origin}/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
+          "Remote MCP server",
+          `Streamable HTTP MCP endpoint at ${origin}/mcp (discovery at ${origin}/.well-known/mcp.json) with tools deploy_files, list_sites, point_site and remove_site. Send a standard User-Agent header (for example curl or site-client/1.0) if calling from Python urllib.`
         ],
         [`curl -H 'Authorization: Bearer <key before the dot>' ${origin}/list`, "List as JSON", "Your names and deploys."],
         [`curl -X DELETE -H 'Authorization: Bearer <key before the dot>' ${origin}/deploys/<id>`, "Delete a deploy", "Remove a deploy you own. DELETE /names/<name> releases a name."]
@@ -113,8 +144,29 @@ export function homeText(origin: string, domain: string): string {
     for (const [command, , description] of section.rows) lines.push(`  ${command.padEnd(width)}  # ${description}`);
     lines.push("");
   }
-  lines.push(LIMITS, "", `Report abuse or problems: ${ISSUES_URL}`, "");
+  lines.push(LIMITS, "", `Agent guide: ${origin}/SKILL.md`, `Report abuse or problems: ${ISSUES_URL}`, "");
   return lines.join("\n");
+}
+
+export function llmsText(origin: string, domain: string): string {
+  return [
+    "# site",
+    "",
+    `> ${TAGLINE} Upload a folder or single file in one request and get a live URL. No accounts, no build step.`,
+    "",
+    "## Docs",
+    "",
+    `- [Agent skill and full guide](${origin}/SKILL.md): Complete CLI, HTTP multi-file API, MCP, private deploys, verification and error handling instructions.`,
+    `- [Remote MCP endpoint](${origin}/mcp): Streamable HTTP MCP JSON-RPC server (discovery at ${origin}/.well-known/mcp.json) with deploy_files, list_sites, point_site and remove_site.`,
+    `- [One-line installer](${origin}/install.sh): Install a verified CLI binary without Homebrew (supports SITE_INSTALL_DIR).`,
+    `- [Plain-text reference](${origin}/): Send Accept: text/plain or Accept: text/markdown to the root URL.`,
+    `- [Prebuilt CLI binaries](${RELEASES_URL}): macOS and Linux (x86_64, aarch64) binaries plus SHA256SUMS.`,
+    `- [Source and issues](${SOURCE_URL}): Worker and Rust CLI source code.`,
+    "",
+    "## Quick Reference",
+    "",
+    homeText(origin, domain)
+  ].join("\n");
 }
 
 export function homePage(origin: string, domain: string): string {
@@ -128,7 +180,7 @@ export function homePage(origin: string, domain: string): string {
 <p hidden id="automation">${escapeHtml(AUTOMATION_GUIDANCE)}</p>
 ${sections.slice(0, 2).join("")}
 <details><summary>More options</summary>${sections.slice(2).join("")}<p>${escapeHtml(LIMITS)}</p></details>
-<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="${ISSUES_URL}">Report abuse or a problem</a></p></footer>
+<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/SKILL.md">Agent guide</a> · <a href="${ISSUES_URL}">Report abuse or a problem</a></p></footer>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "site", url: `${origin}/`, description: TAGLINE })}</script>`,
     {
       description: `${TAGLINE} Upload a folder in one request and get a URL. No accounts, no build step.`,
@@ -138,6 +190,86 @@ ${sections.slice(0, 2).join("")}
       branded: true
     }
   );
+}
+
+export function installScript(): string {
+  return `#!/bin/sh
+set -eu
+
+REPO="Stoffbergie/site"
+INSTALL_DIR="\${SITE_INSTALL_DIR:-$HOME/.local/bin}"
+
+OS="$(uname -s)"
+ARCH="$(uname -m)"
+
+case "$OS" in
+  Linux)
+    case "$ARCH" in
+      x86_64|amd64) TARGET="x86_64-unknown-linux-gnu" ;;
+      aarch64|arm64) TARGET="aarch64-unknown-linux-gnu" ;;
+      *) echo "site install: unsupported Linux architecture: $ARCH" >&2; exit 1 ;;
+    esac
+    ;;
+  Darwin)
+    case "$ARCH" in
+      x86_64) TARGET="x86_64-apple-darwin" ;;
+      arm64|aarch64) TARGET="aarch64-apple-darwin" ;;
+      *) echo "site install: unsupported macOS architecture: $ARCH" >&2; exit 1 ;;
+    esac
+    ;;
+  *)
+    echo "site install: unsupported OS: $OS" >&2
+    exit 1
+    ;;
+esac
+
+if [ -n "\${SITE_VERSION:-}" ]; then
+  TAG="$SITE_VERSION"
+else
+  LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")"
+  TAG="\${LATEST_URL##*/}"
+fi
+
+ARCHIVE="site-$TARGET.tar.gz"
+BASE_URL="https://github.com/$REPO/releases/download/$TAG"
+
+TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TMPDIR"' EXIT
+
+curl -fsSL -o "$TMPDIR/$ARCHIVE" "$BASE_URL/$ARCHIVE"
+curl -fsSL -o "$TMPDIR/SHA256SUMS" "$BASE_URL/SHA256SUMS"
+
+EXPECTED="$(awk -v file="$ARCHIVE" '{ f=$2; sub(/^\\*/, "", f); sub(/^\\.\\//, "", f); if (f == file) print $1 }' "$TMPDIR/SHA256SUMS")"
+if [ -z "$EXPECTED" ]; then
+  echo "site install: checksum for $ARCHIVE not found in SHA256SUMS" >&2
+  exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL="$(sha256sum "$TMPDIR/$ARCHIVE" | awk '{ print $1 }')"
+elif command -v shasum >/dev/null 2>&1; then
+  ACTUAL="$(shasum -a 256 "$TMPDIR/$ARCHIVE" | awk '{ print $1 }')"
+else
+  echo "site install: need sha256sum or shasum to verify download" >&2
+  exit 1
+fi
+
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+  echo "site install: checksum mismatch for $ARCHIVE" >&2
+  exit 1
+fi
+
+tar -xzf "$TMPDIR/$ARCHIVE" -C "$TMPDIR"
+BIN_PATH="$(find "$TMPDIR" -type f -name site | head -n 1)"
+if [ -z "$BIN_PATH" ]; then
+  echo "site install: site binary not found in archive" >&2
+  exit 1
+fi
+
+mkdir -p "$INSTALL_DIR"
+install -m 0755 "$BIN_PATH" "$INSTALL_DIR/site"
+echo "Installed $INSTALL_DIR/site ($TAG)"
+`;
 }
 
 export function notFoundPage(): string {
@@ -190,7 +322,9 @@ function layout(title: string, body: string, metadata: { description: string; ur
 <meta name="twitter:description" content="${escapeHtml(metadata.description)}">
 <meta name="twitter:image" content="${escapeHtml(metadata.social.image)}">`
     : "";
-  const icons = metadata.branded ? `<link rel="icon" href="/favicon.png" type="image/png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">` : "";
+  const icons = metadata.branded
+    ? `<link rel="icon" href="/favicon.png" type="image/png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n<link rel="alternate" type="text/markdown" href="/SKILL.md" title="Agent guide">\n<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">`
+    : "";
   const header = metadata.branded ? `<header><a href="/">site</a></header>` : "";
   return `<!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#">

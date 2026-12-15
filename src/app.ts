@@ -1,7 +1,10 @@
 import { Hono, type Context } from "hono";
+import skillDocument from "../SKILL.md?raw";
 import type { Env } from "./env";
+import { parseInlineJsonDeploy, parseMultipartDeploy } from "./inline";
+import { handleMcp, MCP_CORS_HEADERS, mcpDiscovery } from "./mcp";
 import { isDeployId, isSiteKey, nameProblem, newNameProblem } from "./names";
-import { homePage, homeText, notFoundPage } from "./pages";
+import { homePage, homeText, installScript, llmsText, notFoundPage } from "./pages";
 import {
   blockedKey,
   deployKey,
@@ -61,9 +64,34 @@ app.onError((error) => {
 
 app.get("/", (c) => {
   const origin = new URL(c.req.url).origin;
-  if (wantsHtml(c.req.raw.headers)) return c.html(homePage(origin, c.env.SITE_DOMAIN));
-  return text(homeText(origin, c.env.SITE_DOMAIN));
+  let body = homeText(origin, c.env.SITE_DOMAIN);
+  let contentType = "text/plain; charset=utf-8";
+  if (wantsMarkdown(c.req.raw.headers)) {
+    contentType = "text/markdown; charset=utf-8";
+  } else if (wantsHtml(c.req.raw.headers)) {
+    body = homePage(origin, c.env.SITE_DOMAIN);
+    contentType = "text/html; charset=utf-8";
+  }
+  return text(body, 200, { "Content-Type": contentType, Vary: "Accept" });
 });
+
+app.get("/llms.txt", (c) => {
+  const origin = new URL(c.req.url).origin;
+  return text(llmsText(origin, c.env.SITE_DOMAIN));
+});
+
+app.get("/SKILL.md", (c) => skillResponse(c));
+app.get("/skill.md", (c) => skillResponse(c));
+app.get("/install.sh", () => text(installScript()));
+app.get("/.well-known/mcp.json", (c) => mcpDiscovery(new URL(c.req.url).origin));
+app.options("/mcp", () => new Response(null, { status: 204, headers: MCP_CORS_HEADERS }));
+app.get("/mcp", () =>
+  Response.json(
+    { error: "Use POST /mcp with a JSON-RPC 2.0 body (e.g. method: initialize or tools/list). See /.well-known/mcp.json." },
+    { status: 405, headers: { ...MCP_CORS_HEADERS, Allow: "POST, OPTIONS" } }
+  )
+);
+app.post("/mcp", (c) => handleMcp(c.req.raw, c.env, (internal, env) => Promise.resolve(app.fetch(internal, env))));
 
 app.get("/robots.txt", (c) => text(`User-agent: *\nAllow: /\nSitemap: ${new URL(c.req.url).origin}/sitemap.xml\n`));
 
@@ -74,8 +102,8 @@ app.get("/sitemap.xml", (c) => {
   });
 });
 
-app.post("/", (c) => deploy(c, "index.html"));
-app.put("/", (c) => deploy(c, "index.html"));
+app.post("/", (c) => deploy(c, "index.html", { acceptsInline: true }));
+app.put("/", (c) => deploy(c, "index.html", { acceptsInline: true }));
 
 app.get("/list", async (c) => {
   if (!(await allowed(c, c.env.LOOKUPS))) return tooMany();
@@ -233,7 +261,7 @@ app.notFound(async (c) => {
   return text("Not found\n", 404);
 });
 
-async function deploy(c: AppContext, filename: string): Promise<Response> {
+async function deploy(c: AppContext, filename: string, options: { acceptsInline?: boolean } = {}): Promise<Response> {
   if (!(await allowed(c, c.env.DEPLOYS))) return tooMany();
   const caller = await identify(c);
   if (caller.kind === "invalid" || caller.kind === "blocked") return needsKey(caller);
@@ -244,7 +272,12 @@ async function deploy(c: AppContext, filename: string): Promise<Response> {
   const newLink = c.req.query("newLink") === "1";
   let claim: Claim | null = null;
   if (name !== undefined) {
-    if (owner === null) return text("Naming a site needs your key; deploy with the site CLI or send Authorization: Bearer <key>.\n", 401);
+    if (owner === null) {
+      return text(
+        "Naming a site needs a key; deploy with the site CLI or send Authorization: Bearer <key> where <key> is site_ plus 26 to 64 lowercase letters or digits (run site key or generate one yourself).\n",
+        401
+      );
+    }
     const prepared = await prepareClaim(c, name, owner);
     if (prepared instanceof Response) return prepared;
     claim = prepared;
@@ -253,11 +286,29 @@ async function deploy(c: AppContext, filename: string): Promise<Response> {
     return text(`A key can hold ${MAX_DEPLOYS} deploys and 5 GB; remove some with site rm <id> first.\n`, 403);
   }
 
+  let uploadRequest = c.req.raw;
+  let skipped: string[] | undefined;
+  let warnings: string[] | undefined;
+  if (options.acceptsInline) {
+    const contentType = (c.req.header("content-type") ?? "").toLowerCase();
+    if (contentType.includes("application/json") || contentType.includes("multipart/form-data")) {
+      const inline = contentType.includes("application/json") ? await parseInlineJsonDeploy(c.req.raw) : await parseMultipartDeploy(c.req.raw);
+      if ("problem" in inline) return text(`${inline.problem}\n`, inline.status);
+      skipped = inline.skipped;
+      warnings = inline.warnings;
+      uploadRequest = new Request(c.req.url, {
+        method: "POST",
+        headers: { "content-length": String(inline.pack.byteLength) },
+        body: inline.pack
+      });
+    }
+  }
+
   const admitStoredBytes = async (storedBytes: number): Promise<boolean> => {
     if (storedBytes <= BULK_DEPLOY_BYTES) return true;
     return allowed(c, c.env.BULK);
   };
-  const result = await storeDeploy(c.env, c.req.raw, filename, owner, admitStoredBytes);
+  const result = await storeDeploy(c.env, uploadRequest, filename, owner, admitStoredBytes);
   if ("problem" in result && result.status === 429) return tooMany();
   if ("problem" in result) return text(`${result.problem}\n`, result.status);
   const stored = result.stored;
@@ -286,7 +337,7 @@ async function deploy(c: AppContext, filename: string): Promise<Response> {
       return text("That name is taken; pick another.\n", 409);
     }
   }
-  return deployed(c, stored, name);
+  return deployed(c, stored, name, skipped, warnings);
 }
 
 async function pointName(c: AppContext, name: string, owner: string, id: string, claim: Claim, hint: LinkHint | null, newLink: boolean): Promise<Pointing> {
@@ -358,7 +409,7 @@ function linkHintOf(object: R2Object): ListedHint | null {
   return hint;
 }
 
-function deployed(c: AppContext, stored: Stored, name: string | undefined): Response {
+function deployed(c: AppContext, stored: Stored, name: string | undefined, skipped?: string[], warnings?: string[]): Response {
   const url = siteUrl(stored.id, c.env.SITE_DOMAIN);
   const headers: Record<string, string> = { "X-Site-Id": stored.id, "X-Site-Url": url };
   let nameUrl: string | null = null;
@@ -367,7 +418,10 @@ function deployed(c: AppContext, stored: Stored, name: string | undefined): Resp
     headers["X-Site-Name-Url"] = nameUrl;
   }
   if (c.req.header("accept")?.includes("application/json")) {
-    return Response.json({ id: stored.id, url, name: name ?? null, nameUrl, files: stored.files, size: stored.size }, { status: 201, headers });
+    const payload: Record<string, unknown> = { id: stored.id, url, name: name ?? null, nameUrl, link: nameUrl ?? url, files: stored.files, size: stored.size };
+    if (skipped !== undefined) payload.skipped = skipped;
+    if (warnings !== undefined) payload.warnings = warnings;
+    return Response.json(payload, { status: 201, headers });
   }
   return text(`${nameUrl ?? url}\n`, 201, headers);
 }
@@ -393,8 +447,10 @@ function isAdmin(c: AppContext): boolean {
 
 function needsKey(caller: Caller): Response {
   if (caller.kind === "blocked") return text("This key is blocked for abuse; report a mistake at https://github.com/Stoffbergie/site/issues.\n", 403);
-  if (caller.kind === "invalid") return text("That is not a site key; run site key to see yours.\n", 401);
-  return text("This needs your key; use the site CLI or send Authorization: Bearer <key>.\n", 401);
+  if (caller.kind === "invalid") {
+    return text("That is not a site key; keys start with site_ followed by 26 to 64 lowercase letters or digits (run site key, or generate one yourself like site_$(openssl rand -hex 16)).\n", 401);
+  }
+  return text("This needs a key; use the site CLI or send Authorization: Bearer <key> where <key> is site_ plus 26 to 64 lowercase letters or digits (run site key or generate one yourself).\n", 401);
 }
 
 async function sha256(value: string): Promise<string> {
@@ -450,6 +506,15 @@ function siteUrl(label: string, domain: string): string {
 function wantsHtml(headers: Headers): boolean {
   const crawler = /WhatsApp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|Googlebot|bingbot/i;
   return (headers.get("accept") ?? "").includes("text/html") || crawler.test(headers.get("user-agent") ?? "");
+}
+
+function wantsMarkdown(headers: Headers): boolean {
+  return (headers.get("accept") ?? "").includes("text/markdown");
+}
+
+function skillResponse(c: AppContext): Response {
+  const body = skillDocument.replaceAll("site.stoff.dev", c.env.SITE_DOMAIN);
+  return new Response(body, { status: 200, headers: { "Content-Type": "text/markdown; charset=utf-8" } });
 }
 
 function badOwner(): Response {

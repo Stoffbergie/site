@@ -16,6 +16,38 @@ test("browsers get the homepage and curl gets usage text", async () => {
   const text = await (await fetch(baseUrl)).text();
   assert.match(text, /^site: static sites, live in one command\.\n\nAgents and automation:/);
   assert.match(text, /site point todo k3m9xq2a/);
+  assert.match(text, /releases\/latest/);
+  assert.match(text, /page\.html\?name=todo/);
+
+  const markdown = await fetch(baseUrl, { headers: { Accept: "text/markdown, text/html;q=0.9" } });
+  assert.equal(markdown.status, 200);
+  assert.match(markdown.headers.get("content-type") ?? "", /text\/markdown/);
+  assert.equal(markdown.headers.get("vary"), "Accept");
+  assert.equal(page.headers.get("vary"), "Accept");
+
+  const install = await fetch(`${baseUrl}/install.sh`);
+  assert.equal(install.status, 200);
+  const installBody = await install.text();
+  assert.match(installBody, /^#!\/bin\/sh\n/);
+  assert.match(installBody, /SITE_INSTALL_DIR/);
+  assert.ok(installBody.includes('sub(/^\\.\\//, "", f)'));
+
+  const llms = await fetch(`${baseUrl}/llms.txt`);
+  assert.equal(llms.status, 200);
+  const llmsBody = await llms.text();
+  assert.match(llmsBody, /^# site\n/);
+  assert.match(llmsBody, /\/SKILL\.md/);
+
+  const skill = await fetch(`${baseUrl}/SKILL.md`);
+  assert.equal(skill.status, 200);
+  assert.match(skill.headers.get("content-type") ?? "", /text\/markdown/);
+  const skillBody = await skill.text();
+  assert.match(skillBody, /^---\nname: site\n/);
+  assert.match(skillBody, /--json/);
+
+  const badKey = await fetch(`${baseUrl}/list`, { headers: { Authorization: "Bearer nope" } });
+  assert.equal(badKey.status, 401);
+  assert.match(await badKey.text(), /site_/);
 });
 
 test("the homepage's icon is served from the apex", async () => {
