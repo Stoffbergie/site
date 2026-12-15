@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     name: Test ${{ matrix.suite }} ${{ matrix.browser }} ${{ matrix.shard }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 15
     strategy:
       fail-fast: true
@@ -73,7 +73,7 @@ jobs:
     name: Deploy
     needs: test
     if: github.ref == 'refs/heads/main'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 15
     environment: production
     steps:
