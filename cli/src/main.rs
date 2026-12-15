@@ -24,12 +24,15 @@ const REMOVE_CACHE_TTL_SECONDS: u64 = 300;
 struct DeployOutput {
     id: String,
     url: String,
+    deploy_link: String,
     name: Option<String>,
     name_url: Option<String>,
     link: String,
     files: u64,
     size: u64,
     encrypted: bool,
+    skipped: Vec<String>,
+    warnings: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -49,6 +52,8 @@ struct RemoveOutput {
     action: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     cache_ttl_seconds: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -131,6 +136,9 @@ fn run(command: Command) -> Result<()> {
                             target,
                             action: "deleted",
                             cache_ttl_seconds: Some(REMOVE_CACHE_TTL_SECONDS),
+                            note: Some(
+                                "Deleted from storage; cached edge copies expire within 5 minutes."
+                            ),
                         })?
                     );
                 } else {
@@ -147,6 +155,7 @@ fn run(command: Command) -> Result<()> {
                             target,
                             action: "released",
                             cache_ttl_seconds: None,
+                            note: None,
                         })?
                     );
                 } else {
@@ -181,7 +190,9 @@ fn deploy(
     new_link: bool,
     json: bool,
 ) -> Result<()> {
-    let sources = pack::sources(&paths)?;
+    let gathered = pack::sources(&paths)?;
+    let sources = gathered.files;
+    let skipped = gathered.skipped;
     let key = config::key()?;
     let link_key = match (encrypt, &name) {
         (false, _) => None,
@@ -205,11 +216,13 @@ fn deploy(
     let mut files = pack.files.clone();
     let reused = pack.reuses;
     let preview = pack.preview;
+    let mut warnings = pack.warnings.clone();
     let mut outcome = api::deploy(&key.api, pack, name.as_deref(), new_link)?;
     if reused && matches!(outcome, api::Outcome::Stale) {
         reuse::forget_all(&server, &key.api);
         let fresh = pack::Pack::build(&sources, spa, None, &reuse::Known::new())?;
         files = fresh.files.clone();
+        warnings = fresh.warnings.clone();
         outcome = api::deploy(&key.api, fresh, name.as_deref(), new_link)?;
     }
     let mut deployed = match outcome {
@@ -243,12 +256,15 @@ fn deploy(
             serde_json::to_string(&DeployOutput {
                 id: deployed.id,
                 url: raw_url,
+                deploy_link: deployed.url,
                 name,
                 name_url: raw_name_url,
                 link: link.clone(),
                 files: deployed.files,
                 size: deployed.size,
                 encrypted: link_key.is_some(),
+                skipped,
+                warnings,
             })?
         );
     } else {

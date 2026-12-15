@@ -57,6 +57,8 @@ pub struct Rules {
     redirects: Vec<Redirect>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     headers: Vec<HeaderRule>,
+    #[serde(skip)]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -103,17 +105,21 @@ impl Rules {
         let redirects_kept = count_fitting(&self.redirects, &mut used, room);
         let headers_kept = count_fitting(&self.headers, &mut used, room);
         if redirects_kept < self.redirects.len() {
-            crate::output::note(&format!(
+            let message = format!(
                 "{REDIRECTS_FILE}: only the first {} rules fit in a deploy's 2 MB index",
                 thousands(redirects_kept)
-            ));
+            );
+            crate::output::note(&message);
+            self.warnings.push(message);
             self.redirects.truncate(redirects_kept);
         }
         if headers_kept < self.headers.len() {
-            crate::output::note(&format!(
+            let message = format!(
                 "{HEADERS_FILE}: only the first {} paths fit in a deploy's 2 MB index",
                 thousands(headers_kept)
-            ));
+            );
+            crate::output::note(&message);
+            self.warnings.push(message);
             self.headers.truncate(headers_kept);
         }
     }
@@ -131,18 +137,20 @@ fn count_fitting<T: Serialize>(items: &[T], used: &mut usize, room: usize) -> us
     items.len()
 }
 
-pub struct Notes {
+pub struct Notes<'a> {
     file: &'static str,
     shown: usize,
     hidden: usize,
+    warnings: &'a mut Vec<String>,
 }
 
-impl Notes {
-    fn new(file: &'static str) -> Notes {
+impl<'a> Notes<'a> {
+    fn new(file: &'static str, warnings: &'a mut Vec<String>) -> Notes<'a> {
         Notes {
             file,
             shown: 0,
             hidden: 0,
+            warnings,
         }
     }
 
@@ -152,16 +160,21 @@ impl Notes {
             return;
         }
         self.shown += 1;
-        crate::output::note(&format!("{} line {number}: {message}", self.file));
+        let formatted = format!("{} line {number}: {message}", self.file);
+        crate::output::note(&formatted);
+        self.warnings.push(formatted);
     }
 
-    fn file(&self, message: &str) {
-        crate::output::note(&format!("{}: {message}", self.file));
+    fn file(&mut self, message: &str) {
+        let formatted = format!("{}: {message}", self.file);
+        crate::output::note(&formatted);
+        self.warnings.push(formatted);
     }
 
-    fn finish(&self) {
+    fn finish(&mut self) {
         if self.hidden > 0 {
-            self.file(&format!("{} more lines ignored", self.hidden));
+            let hidden = self.hidden;
+            self.file(&format!("{hidden} more lines ignored"));
         }
     }
 }
@@ -169,16 +182,16 @@ impl Notes {
 pub fn parse(redirects: Option<&str>, headers: Option<&str>, paths: &HashSet<&str>) -> Rules {
     let mut rules = Rules::default();
     if let Some(text) = redirects {
-        rules.redirects = parse_redirects(text, paths);
+        rules.redirects = parse_redirects(text, paths, &mut rules.warnings);
     }
     if let Some(text) = headers {
-        rules.headers = parse_headers(text);
+        rules.headers = parse_headers(text, &mut rules.warnings);
     }
     rules
 }
 
-fn parse_redirects(text: &str, paths: &HashSet<&str>) -> Vec<Redirect> {
-    let mut notes = Notes::new(REDIRECTS_FILE);
+fn parse_redirects(text: &str, paths: &HashSet<&str>, warnings: &mut Vec<String>) -> Vec<Redirect> {
+    let mut notes = Notes::new(REDIRECTS_FILE, warnings);
     let mut redirects = Vec::new();
     let mut line_numbers = Vec::new();
     let mut dynamic_count = 0;
@@ -330,8 +343,8 @@ fn parse_redirect(line: &str) -> Result<Redirect, String> {
     })
 }
 
-fn parse_headers(text: &str) -> Vec<HeaderRule> {
-    let mut notes = Notes::new(HEADERS_FILE);
+fn parse_headers(text: &str, warnings: &mut Vec<String>) -> Vec<HeaderRule> {
+    let mut notes = Notes::new(HEADERS_FILE, warnings);
     let mut rules: Vec<HeaderRule> = Vec::new();
     let mut skipping = false;
     let mut line_count = 0;

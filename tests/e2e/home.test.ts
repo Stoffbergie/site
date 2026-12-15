@@ -19,9 +19,18 @@ test("browsers get the homepage and curl gets usage text", async () => {
   assert.match(text, /releases\/latest/);
   assert.match(text, /page\.html\?name=todo/);
 
-  const markdown = await fetch(baseUrl, { headers: { Accept: "text/markdown" } });
+  const markdown = await fetch(baseUrl, { headers: { Accept: "text/markdown, text/html;q=0.9" } });
   assert.equal(markdown.status, 200);
   assert.match(markdown.headers.get("content-type") ?? "", /text\/markdown/);
+  assert.equal(markdown.headers.get("vary"), "Accept");
+  assert.equal(page.headers.get("vary"), "Accept");
+
+  const install = await fetch(`${baseUrl}/install.sh`);
+  assert.equal(install.status, 200);
+  const installBody = await install.text();
+  assert.match(installBody, /^#!\/bin\/sh\n/);
+  assert.match(installBody, /SITE_INSTALL_DIR/);
+  assert.ok(installBody.includes('sub(/^\\.\\//, "", f)'));
 
   const llms = await fetch(`${baseUrl}/llms.txt`);
   assert.equal(llms.status, 200);

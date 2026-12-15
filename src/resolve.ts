@@ -41,7 +41,7 @@ export function resolve(listing: Listing, pathname: string): Target {
   const underBasePath = basePathAsset(files, relative, exactly);
   if (underBasePath !== undefined) return { kind: "file", number: underBasePath, status: 200 };
 
-  const looksLikeRoute = knownType(relative) === null;
+  const looksLikeRoute = knownType(relative) === null && !hasDotSegment(relative);
   const home = byPath.get("index.html");
   if (listing.spa && looksLikeRoute && home !== undefined) return { kind: "file", number: home, status: 200 };
   const appShell = byPath.get("200.html");
@@ -195,6 +195,10 @@ function isSinglePageApp(files: ListedFile[]): boolean {
   const pages = files.filter((file) => isHtml(file));
   const hasScript = files.some((file) => file.type.startsWith("text/javascript"));
   return pages.length === 1 && pages[0].path === "index.html" && hasScript;
+}
+
+function hasDotSegment(relative: string): boolean {
+  return relative.split("/").some((segment) => segment.startsWith("."));
 }
 
 function isHtml(file: ListedFile): boolean {

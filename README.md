@@ -233,10 +233,11 @@ Deploy a single file. The type comes from its filename, as above. A deploy witho
 curl -T page.html https://site.stoff.dev
 ```
 
-With a key, the deploy is yours and stays until you remove it, and you can name it, list and remove. Put the filename in the URL path before `?name=` so its path and type are kept. Without the CLI, mint your own key as `site_` plus 26 to 64 lowercase letters or digits (for example `site_$(openssl rand -hex 16)`). Multi-file folders require the CLI:
+With a key, the deploy is yours and stays until you remove it, and you can name it, list and remove. Put the filename in the URL path before `?name=` so its path and type are kept. Without the CLI, generate your own key as `site_` plus 26 to 64 lowercase letters or digits (for example `site_$(openssl rand -hex 16)`). Multi-file sites up to 10 MB can also be uploaded via `multipart/form-data`, `POST /` with `application/json`, or the remote MCP endpoint at `/mcp`:
 
 ```sh
 curl -T page.html -H 'Authorization: Bearer <key before the dot>' 'https://site.stoff.dev/page.html?name=todo'
+curl -F 'index.html=@dist/index.html' -F 'assets/app.js=@dist/assets/app.js' https://site.stoff.dev
 curl -H 'Authorization: Bearer <key before the dot>' https://site.stoff.dev/list
 curl -X DELETE -H 'Authorization: Bearer <key before the dot>' https://site.stoff.dev/deploys/<id>
 curl -X DELETE -H 'Authorization: Bearer <key before the dot>' https://site.stoff.dev/names/<name>

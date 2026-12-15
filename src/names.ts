@@ -111,7 +111,8 @@ export function nameProblem(name: string): string | null {
   if (!namePattern.test(name)) return "Names are 3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.";
   if (isDeployId(name)) return "Names of 8 letters and digits with a digit in them look like deploy ids; pick another name.";
   if (reserved.has(name)) return "That name is reserved; pick another.";
-  if (blocked.some((word) => name.includes(word))) return "That name is not allowed (reserved brand or account word); pick another.";
+  const blockedMatch = blocked.find((word) => name.includes(word));
+  if (blockedMatch !== undefined) return `That name is not allowed (contains blocked word "${blockedMatch}"); pick another.`;
   return null;
 }
 
@@ -119,7 +120,8 @@ export function newNameProblem(name: string): string | null {
   if (reservedForClaims.has(name)) return "That name is reserved; pick another.";
   if (name.startsWith(PUNYCODE_PREFIX)) return "Names starting with xn-- show in browsers as Unicode letters that can pass for other names; pick another.";
   const spelling = name.replaceAll("-", "");
-  if (blocked.some((word) => readsAsContaining(spelling, word.replaceAll("-", "")))) return "That name is not allowed (reserved brand or account word); pick another.";
+  const lookalikeMatch = blocked.find((word) => readsAsContaining(spelling, word.replaceAll("-", "")));
+  if (lookalikeMatch !== undefined) return `That name is not allowed (contains blocked word "${lookalikeMatch}"); pick another.`;
   return null;
 }
 

@@ -50,10 +50,11 @@ function usage(origin: string, domain: string): Section[] {
       rows: [
         ["brew install stoffbergie/tap/site", "", "Install the site CLI with Homebrew on macOS or Linux."],
         [
-          RELEASES_URL,
-          "Prebuilt binaries",
-          "Download a macOS or Linux binary (for example site-x86_64-unknown-linux-gnu.tar.gz or site-aarch64-unknown-linux-gnu.tar.gz plus SHA256SUMS) when Homebrew is not installed."
-        ]
+          `curl -fsSL ${origin}/install.sh | sh`,
+          "One-line installer",
+          "Install a verified macOS or Linux release binary without Homebrew (set SITE_INSTALL_DIR=/path to choose the directory, default ~/.local/bin)."
+        ],
+        [RELEASES_URL, "Prebuilt binaries", "Download a macOS or Linux binary (for example site-x86_64-unknown-linux-gnu.tar.gz or site-aarch64-unknown-linux-gnu.tar.gz plus SHA256SUMS) directly."]
       ]
     },
     {
@@ -109,12 +110,22 @@ function usage(origin: string, domain: string): Section[] {
         [
           `curl -T page.html ${origin}`,
           "Deploy one file",
-          "Upload a single file; its type comes from the filename and it is served at / and under its name. Prints the URL. Without a key it is removed after 7 days. Multi-file folders require the CLI."
+          "Upload a single file; its type comes from the filename and it is served at / and under its name. Prints the URL. Without a key it is removed after 7 days."
         ],
         [
           `curl -T page.html -H 'Authorization: Bearer <key before the dot>' '${origin}/page.html?name=todo'`,
           "Name it",
-          "Deploy with a key to own the deploy, keep it until you remove it, and claim or move a name. Put the filename in the URL path before ?name= so its path and type are kept. Without the CLI, mint your own key: site_ plus 26 to 64 lowercase letters or digits (for example site_$(openssl rand -hex 16))."
+          "Deploy with a key to own the deploy, keep it until you remove it, and claim or move a name. Put the filename in the URL path before ?name= so its path and type are kept. Without the CLI, generate your own key: site_ plus 26 to 64 lowercase letters or digits (for example site_$(openssl rand -hex 16))."
+        ],
+        [
+          `curl -F 'index.html=@dist/index.html' -F 'assets/app.js=@dist/assets/app.js' ${origin}`,
+          "Deploy multiple files",
+          'Upload a multi-file site over HTTP without the CLI (up to 10 MB) via multipart/form-data (field name = relative path, optional -F spa=true) or POST JSON: Content-Type: application/json with {"files":{"index.html":"...","assets/app.js":"..."},"spa":false}. _redirects and _headers are parsed as rules and never served. Use base64 via {"content":"...","encoding":"base64"} or {"base64":"..."}. Add -H \'Accept: application/json\' for JSON output (includes link, skipped, warnings).'
+        ],
+        [
+          `curl -X POST ${origin}/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
+          "Remote MCP server",
+          `Streamable HTTP MCP endpoint at ${origin}/mcp (discovery at ${origin}/.well-known/mcp.json) with tools deploy_files, list_sites, point_site and remove_site. Send a standard User-Agent header (for example curl or site-client/1.0) if calling from Python urllib.`
         ],
         [`curl -H 'Authorization: Bearer <key before the dot>' ${origin}/list`, "List as JSON", "Your names and deploys."],
         [`curl -X DELETE -H 'Authorization: Bearer <key before the dot>' ${origin}/deploys/<id>`, "Delete a deploy", "Remove a deploy you own. DELETE /names/<name> releases a name."]
@@ -145,9 +156,11 @@ export function llmsText(origin: string, domain: string): string {
     "",
     "## Docs",
     "",
-    `- [Agent skill and full guide](${origin}/SKILL.md): Complete CLI, curl API, private deploys, verification and error handling instructions.`,
+    `- [Agent skill and full guide](${origin}/SKILL.md): Complete CLI, HTTP multi-file API, MCP, private deploys, verification and error handling instructions.`,
+    `- [Remote MCP endpoint](${origin}/mcp): Streamable HTTP MCP JSON-RPC server (discovery at ${origin}/.well-known/mcp.json) with deploy_files, list_sites, point_site and remove_site.`,
+    `- [One-line installer](${origin}/install.sh): Install a verified CLI binary without Homebrew (supports SITE_INSTALL_DIR).`,
     `- [Plain-text reference](${origin}/): Send Accept: text/plain or Accept: text/markdown to the root URL.`,
-    `- [Prebuilt CLI binaries](${RELEASES_URL}): macOS and Linux (x86_64, aarch64) binaries plus SHA256SUMS when Homebrew is unavailable.`,
+    `- [Prebuilt CLI binaries](${RELEASES_URL}): macOS and Linux (x86_64, aarch64) binaries plus SHA256SUMS.`,
     `- [Source and issues](${SOURCE_URL}): Worker and Rust CLI source code.`,
     "",
     "## Quick Reference",
@@ -177,6 +190,86 @@ ${sections.slice(0, 2).join("")}
       branded: true
     }
   );
+}
+
+export function installScript(): string {
+  return `#!/bin/sh
+set -eu
+
+REPO="Stoffbergie/site"
+INSTALL_DIR="\${SITE_INSTALL_DIR:-$HOME/.local/bin}"
+
+OS="$(uname -s)"
+ARCH="$(uname -m)"
+
+case "$OS" in
+  Linux)
+    case "$ARCH" in
+      x86_64|amd64) TARGET="x86_64-unknown-linux-gnu" ;;
+      aarch64|arm64) TARGET="aarch64-unknown-linux-gnu" ;;
+      *) echo "site install: unsupported Linux architecture: $ARCH" >&2; exit 1 ;;
+    esac
+    ;;
+  Darwin)
+    case "$ARCH" in
+      x86_64) TARGET="x86_64-apple-darwin" ;;
+      arm64|aarch64) TARGET="aarch64-apple-darwin" ;;
+      *) echo "site install: unsupported macOS architecture: $ARCH" >&2; exit 1 ;;
+    esac
+    ;;
+  *)
+    echo "site install: unsupported OS: $OS" >&2
+    exit 1
+    ;;
+esac
+
+if [ -n "\${SITE_VERSION:-}" ]; then
+  TAG="$SITE_VERSION"
+else
+  LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")"
+  TAG="\${LATEST_URL##*/}"
+fi
+
+ARCHIVE="site-$TARGET.tar.gz"
+BASE_URL="https://github.com/$REPO/releases/download/$TAG"
+
+TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TMPDIR"' EXIT
+
+curl -fsSL -o "$TMPDIR/$ARCHIVE" "$BASE_URL/$ARCHIVE"
+curl -fsSL -o "$TMPDIR/SHA256SUMS" "$BASE_URL/SHA256SUMS"
+
+EXPECTED="$(awk -v file="$ARCHIVE" '{ f=$2; sub(/^\\*/, "", f); sub(/^\\.\\//, "", f); if (f == file) print $1 }' "$TMPDIR/SHA256SUMS")"
+if [ -z "$EXPECTED" ]; then
+  echo "site install: checksum for $ARCHIVE not found in SHA256SUMS" >&2
+  exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL="$(sha256sum "$TMPDIR/$ARCHIVE" | awk '{ print $1 }')"
+elif command -v shasum >/dev/null 2>&1; then
+  ACTUAL="$(shasum -a 256 "$TMPDIR/$ARCHIVE" | awk '{ print $1 }')"
+else
+  echo "site install: need sha256sum or shasum to verify download" >&2
+  exit 1
+fi
+
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+  echo "site install: checksum mismatch for $ARCHIVE" >&2
+  exit 1
+fi
+
+tar -xzf "$TMPDIR/$ARCHIVE" -C "$TMPDIR"
+BIN_PATH="$(find "$TMPDIR" -type f -name site | head -n 1)"
+if [ -z "$BIN_PATH" ]; then
+  echo "site install: site binary not found in archive" >&2
+  exit 1
+fi
+
+mkdir -p "$INSTALL_DIR"
+install -m 0755 "$BIN_PATH" "$INSTALL_DIR/site"
+echo "Installed $INSTALL_DIR/site ($TAG)"
+`;
 }
 
 export function notFoundPage(): string {

@@ -31,8 +31,8 @@ Contract notes for this repo. The code and the tests are the reference for forma
 - `site point` and `site rm` change state, so they are retried only when they cannot have reached the server or got 429. Deploys and listings are retried on drops and 429/5xx. Nothing waits without a bound (`cli/src/api.rs`).
 - The CLI never follows a redirect: the API never sends one, and following one could repeat a request or send it elsewhere.
 - Every file is read once while packing, hashing the bytes it sends; temporary storage is one anonymous file only the owner can read. An encrypted deploy is sealed once, so a retry resends the same ciphertext and a nonce never seals two plaintexts.
-- Dot-names never deploy except `.well-known` (`cli/src/dotfiles.rs`); the Worker has no dot rule, so old uploads serve as stored.
-- `_redirects` and `_headers` are parsed only by the CLI (`cli/src/rules.rs`) and travel as the index field `rules`; the Worker validates them with `checkRules` and never reads the files. They are never served.
+- Dot-names never deploy except `.well-known` (`cli/src/dotfiles.rs`, and `src/inline.ts` for inline HTTP/MCP uploads); serving itself never filters stored dot-files, though `src/resolve.ts` does not SPA-fallback dot-paths so missing `/.env` returns 404.
+- `_redirects` and `_headers` are parsed by the CLI (`cli/src/rules.rs`) and by the Worker for inline HTTP/MCP uploads (`src/inline.ts`), travelling as the index field `rules`; keep the two parsers in step like charset detection. The Worker validates stored rules with `checkRules` and never serves rule files.
 - The deploy cache (`site/deploys.json`) only chooses `reuse` entries; losing it costs a full upload. Encrypted deploys are never remembered.
 
 ## Operations

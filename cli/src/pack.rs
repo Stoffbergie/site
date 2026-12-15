@@ -379,6 +379,7 @@ pub struct Pack {
     pub files: Vec<StoredFile>,
     pub reuses: bool,
     pub preview: bool,
+    pub warnings: Vec<String>,
 }
 
 impl Pack {
@@ -441,10 +442,13 @@ impl Pack {
             placed.push(file.placed);
         }
         let mut rules = None;
+        let mut warnings = Vec::new();
         if rule_texts.redirects.is_some() || rule_texts.headers.is_some() {
             let room =
                 MAX_INDEX_BYTES.saturating_sub(stored_index_length(spa, &inspected, &placed)?);
-            rules = site_rules(rule_texts, &inspected, room);
+            let (parsed_rules, rule_warnings) = site_rules(rule_texts, &inspected, room);
+            rules = parsed_rules;
+            warnings = rule_warnings;
         }
         let mut preview = None;
         let page = inspected.iter().find(|file| file.path == "index.html");
@@ -482,6 +486,7 @@ impl Pack {
             files,
             reuses,
             preview: has_preview,
+            warnings,
         })
     }
 
@@ -589,7 +594,11 @@ fn rule_texts(sources: &[(String, Source)]) -> Result<RuleTexts> {
     })
 }
 
-fn site_rules(texts: RuleTexts, inspected: &[Inspected], room: usize) -> Option<Rules> {
+fn site_rules(
+    texts: RuleTexts,
+    inspected: &[Inspected],
+    room: usize,
+) -> (Option<Rules>, Vec<String>) {
     let paths: HashSet<&str> = inspected
         .iter()
         .map(|file| file.path)
@@ -597,10 +606,11 @@ fn site_rules(texts: RuleTexts, inspected: &[Inspected], room: usize) -> Option<
         .collect();
     let mut parsed = rules::parse(texts.redirects.as_deref(), texts.headers.as_deref(), &paths);
     parsed.fit(room);
+    let warnings = std::mem::take(&mut parsed.warnings);
     if parsed.is_empty() {
-        return None;
+        return (None, warnings);
     }
-    Some(parsed)
+    (Some(parsed), warnings)
 }
 
 fn rule_file(sources: &[(String, Source)], name: &str) -> Result<Option<String>> {
@@ -1077,7 +1087,12 @@ where
     results.into_iter().map(|(_, output)| output).collect()
 }
 
-pub fn sources(arguments: &[String]) -> Result<Vec<(String, Source)>> {
+pub struct Gathered {
+    pub files: Vec<(String, Source)>,
+    pub skipped: Vec<String>,
+}
+
+pub fn sources(arguments: &[String]) -> Result<Gathered> {
     if arguments.is_empty() {
         bail!("give a folder or files to deploy, like: site dist");
     }
@@ -1090,7 +1105,10 @@ pub fn sources(arguments: &[String]) -> Result<Vec<(String, Source)>> {
         }
         let mut bytes = Vec::new();
         std::io::stdin().read_to_end(&mut bytes)?;
-        return Ok(vec![("index.html".to_string(), Source::Bytes(bytes))]);
+        return Ok(Gathered {
+            files: vec![("index.html".to_string(), Source::Bytes(bytes))],
+            skipped: Vec::new(),
+        });
     }
 
     if arguments.len() == 1 {
@@ -1101,12 +1119,16 @@ pub fn sources(arguments: &[String]) -> Result<Vec<(String, Source)>> {
             let mut found = Vec::new();
             let mut left_out = Vec::new();
             walk(&root, "", &mut found, &mut left_out)?;
+            left_out.sort();
             dotfiles::note_left_out(&left_out);
             if found.is_empty() {
                 bail!("{} has nothing to deploy", root.display());
             }
             found.sort_by(|left, right| left.0.cmp(&right.0));
-            return Ok(found);
+            return Ok(Gathered {
+                files: found,
+                skipped: left_out,
+            });
         }
     }
 
@@ -1137,11 +1159,15 @@ pub fn sources(arguments: &[String]) -> Result<Vec<(String, Source)>> {
         }
         loose.push((name, Source::Path(path)));
     }
+    left_out.sort();
     dotfiles::note_left_out(&left_out);
     if loose.is_empty() {
         bail!("nothing to deploy: names starting with a dot stay private, except .well-known");
     }
-    Ok(loose)
+    Ok(Gathered {
+        files: loose,
+        skipped: left_out,
+    })
 }
 
 fn walk(
