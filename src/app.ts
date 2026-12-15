@@ -1,7 +1,8 @@
 import { Hono, type Context } from "hono";
+import skillDocument from "../SKILL.md?raw";
 import type { Env } from "./env";
 import { isDeployId, isSiteKey, nameProblem, newNameProblem } from "./names";
-import { homePage, homeText, notFoundPage } from "./pages";
+import { homePage, homeText, llmsText, notFoundPage } from "./pages";
 import {
   blockedKey,
   deployKey,
@@ -62,8 +63,17 @@ app.onError((error) => {
 app.get("/", (c) => {
   const origin = new URL(c.req.url).origin;
   if (wantsHtml(c.req.raw.headers)) return c.html(homePage(origin, c.env.SITE_DOMAIN));
-  return text(homeText(origin, c.env.SITE_DOMAIN));
+  const contentType = wantsMarkdown(c.req.raw.headers) ? "text/markdown; charset=utf-8" : "text/plain; charset=utf-8";
+  return new Response(homeText(origin, c.env.SITE_DOMAIN), { status: 200, headers: { "Content-Type": contentType, Vary: "Accept" } });
 });
+
+app.get("/llms.txt", (c) => {
+  const origin = new URL(c.req.url).origin;
+  return text(llmsText(origin, c.env.SITE_DOMAIN));
+});
+
+app.get("/SKILL.md", (c) => skillResponse(c));
+app.get("/skill.md", (c) => skillResponse(c));
 
 app.get("/robots.txt", (c) => text(`User-agent: *\nAllow: /\nSitemap: ${new URL(c.req.url).origin}/sitemap.xml\n`));
 
@@ -244,7 +254,12 @@ async function deploy(c: AppContext, filename: string): Promise<Response> {
   const newLink = c.req.query("newLink") === "1";
   let claim: Claim | null = null;
   if (name !== undefined) {
-    if (owner === null) return text("Naming a site needs your key; deploy with the site CLI or send Authorization: Bearer <key>.\n", 401);
+    if (owner === null) {
+      return text(
+        "Naming a site needs a key; deploy with the site CLI or send Authorization: Bearer <key> where <key> is site_ plus 26 to 64 lowercase letters or digits (run site key or generate one yourself).\n",
+        401
+      );
+    }
     const prepared = await prepareClaim(c, name, owner);
     if (prepared instanceof Response) return prepared;
     claim = prepared;
@@ -393,8 +408,10 @@ function isAdmin(c: AppContext): boolean {
 
 function needsKey(caller: Caller): Response {
   if (caller.kind === "blocked") return text("This key is blocked for abuse; report a mistake at https://github.com/Stoffbergie/site/issues.\n", 403);
-  if (caller.kind === "invalid") return text("That is not a site key; run site key to see yours.\n", 401);
-  return text("This needs your key; use the site CLI or send Authorization: Bearer <key>.\n", 401);
+  if (caller.kind === "invalid") {
+    return text("That is not a site key; keys start with site_ followed by 26 to 64 lowercase letters or digits (run site key, or generate one yourself like site_$(openssl rand -hex 16)).\n", 401);
+  }
+  return text("This needs a key; use the site CLI or send Authorization: Bearer <key> where <key> is site_ plus 26 to 64 lowercase letters or digits (run site key or generate one yourself).\n", 401);
 }
 
 async function sha256(value: string): Promise<string> {
@@ -450,6 +467,15 @@ function siteUrl(label: string, domain: string): string {
 function wantsHtml(headers: Headers): boolean {
   const crawler = /WhatsApp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|Googlebot|bingbot/i;
   return (headers.get("accept") ?? "").includes("text/html") || crawler.test(headers.get("user-agent") ?? "");
+}
+
+function wantsMarkdown(headers: Headers): boolean {
+  return (headers.get("accept") ?? "").includes("text/markdown");
+}
+
+function skillResponse(c: AppContext): Response {
+  const body = skillDocument.replaceAll("site.stoff.dev", c.env.SITE_DOMAIN);
+  return new Response(body, { status: 200, headers: { "Content-Type": "text/markdown; charset=utf-8" } });
 }
 
 function badOwner(): Response {

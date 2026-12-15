@@ -25,8 +25,8 @@ test("an argument that is not UTF-8 prints the argument error the clap-based CLI
     { args: '-- "$(printf "a\\377")"', usage: rootUsage },
     { args: '"$(printf "a\\377")"', usage: rootUsage },
     { args: '-n "$(printf "a\\377")" dist', usage: rootUsage },
-    { args: 'rm "$(printf "a\\377")"', usage: "Usage: site rm <TARGET>" },
-    { args: 'point "$(printf "a\\377")" abc', usage: "Usage: site point <NAME> <ID>" },
+    { args: 'rm "$(printf "a\\377")"', usage: "Usage: site rm [OPTIONS] <TARGET>" },
+    { args: 'point "$(printf "a\\377")" abc', usage: "Usage: site point [OPTIONS] <NAME> <ID>" },
     { args: 'key "$(printf "a\\377")"', usage: "Usage: site key [KEY]" }
   ];
   for (const { args, usage } of cases) {
