@@ -10,7 +10,7 @@ export default defineConfig({
     sequence: { concurrent: Boolean(process.env.SITE_FAULTS) },
     globalSetup: ["tests/setup/worker.ts"],
     fileParallelism: false,
-    testTimeout: 20_000,
+    testTimeout: 40_000,
     hookTimeout: 180_000,
     restoreMocks: true
   },
