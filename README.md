@@ -46,7 +46,7 @@ https://k3m9xq2a.site.stoff.dev
 
 The link is copied to your clipboard. Use `site --no-copy dist` to leave your clipboard alone.
 
-**One request, no build step.** The whole folder goes up in a single upload and is live the moment the link prints. No account to create, no DNS or certificate to wait for. Deploys made with a key, which the CLI makes for you, stay until you remove them.
+**Free, one request, no signup.** The whole folder goes up in a single upload and is live the moment the link prints. No account to create, no DNS or certificate to wait for, and no build step. Sites are static-only under `<name>.site.stoff.dev` (no custom domains). Deploys made with a key, which the CLI makes for you, stay until you remove them; anonymous deploys without a key expire after 7 days.
 
 <details>
 <summary>Other downloads</summary>

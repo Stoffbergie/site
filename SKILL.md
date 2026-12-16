@@ -5,7 +5,7 @@ description: Deploys static files to a live URL with the site CLI, including nam
 
 # Site
 
-Produce a working URL for static files. A key on this machine owns deploys and names; deploys made with it stay until removed, and uploads without one expire after 7 days.
+Produce a working URL for static files. Free static hosting with no signup required; sites are served under `<id>.site.stoff.dev` or `<name>.site.stoff.dev` (no custom domains). A key on this machine owns deploys and names; deploys made with it stay until removed, and uploads without one expire after 7 days.
 
 ## Deploy
 
