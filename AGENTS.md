@@ -50,3 +50,10 @@ Contract notes for this repo. The code and the tests are the reference for forma
 - `tests/properties` checks invariants with generated inputs (fast-check): pure rules against `src/` directly, and isolation, limits and past bug fixes against the real Worker and CLI. A fix whose effect shows in a response gets a property there that fails on the commit before the fix; browser-only fixes stay in the Playwright tests.
 - `tests/faults` puts a misbehaving proxy between the CLI and the Worker; it takes about two minutes and runs apart: `SITE_FAULTS=1 vp test run`. Run it for any change to the CLI's networking or retries.
 - `vp run check` runs everything locally with `--max-http-header-size=65536`, so responses near the 32 KB header budget pass the local proxy as they pass Cloudflare. GitHub Actions is for deployment and releases only (`deploy.yml` builds, deploys from `main`, and runs a live smoke test).
+
+## CI runs on Jog
+
+Jobs whose `runs-on` is `jog`, `jog-4vcpu`, `jog-8vcpu`, `jog-16vcpu`, or `jog-32vcpu` run on Jog (`https://usejog.com`), not on GitHub-hosted machines.
+Keep them on Jog: never switch a failing job back to `ubuntu-latest` to make it pass.
+If a job fails because a tool is missing, add a step that installs it.
+Sizes, prices, and preinstalled tools: https://usejog.com/llms.txt
