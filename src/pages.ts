@@ -3,6 +3,7 @@ const RELEASES_URL = "https://github.com/Stoffbergie/site/releases/latest";
 const ISSUES_URL = "https://github.com/Stoffbergie/site/issues";
 const TAGLINE = "Static sites, live in one command.";
 const HEADLINE = "Put a folder on the web.";
+const HOME_DESCRIPTION = `${TAGLINE} Free static hosting, no signup required. Upload a folder in one request and get a live URL.`;
 
 const STYLE = `
 :root{--bg:#fafafa;--fg:#171717;--muted:#737373;--line:#e5e5e5;color-scheme:light dark}
@@ -193,15 +194,48 @@ export function homePage(origin: string, domain: string): string {
 ${sections.slice(0, 3).join("")}
 <details><summary>More options</summary>${sections.slice(3).join("")}<p>${escapeHtml(LIMITS)}</p></details>
 <footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/SKILL.md">Agent guide</a> · <a href="/llms.txt">llms.txt</a> · <a href="/.well-known/mcp.json">MCP</a> · <a href="${ISSUES_URL}">Report abuse or a problem</a></p></footer>
-<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "site", url: `${origin}/`, description: TAGLINE })}</script>`,
+<script type="application/ld+json">${JSON.stringify(structuredData(origin))}</script>`,
     {
-      description: `${TAGLINE} Free static hosting, no signup required. Upload a folder in one request and get a live URL.`,
+      description: HOME_DESCRIPTION,
       url: `${origin}/`,
       social: { image: `${origin}/social/site.png`, width: 1200, height: 630, alt: TAGLINE, card: "summary_large_image" },
       index: true,
       branded: true
     }
   );
+}
+
+function structuredData(origin: string): Record<string, unknown> {
+  const url = `${origin}/`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        name: "site",
+        url,
+        description: TAGLINE
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: "site",
+        url,
+        description: HOME_DESCRIPTION,
+        applicationCategory: "DeveloperApplication",
+        operatingSystem: "macOS, Linux",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "USD"
+        },
+        sameAs: SOURCE_URL,
+        softwareHelp: {
+          "@type": "CreativeWork",
+          url: `${origin}/SKILL.md`
+        }
+      }
+    ]
+  };
 }
 
 export function installScript(): string {

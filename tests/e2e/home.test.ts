@@ -15,6 +15,25 @@ test("browsers get the homepage and curl gets usage text", async () => {
   assert.ok(html.indexOf("/mcp") < html.indexOf("<details>"), "the MCP endpoint sits before More options");
   assert.ok(html.indexOf("curl -T page.html") > html.indexOf("<details>"), "the curl API sits inside More options");
 
+  const ldMatch = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/);
+  assert.ok(ldMatch, "homepage includes JSON-LD script");
+  const ld = JSON.parse(ldMatch[1]) as { "@context": string; "@graph": Array<Record<string, unknown>> };
+  assert.equal(ld["@context"], "https://schema.org");
+  const website = ld["@graph"].find((entry) => entry["@type"] === "WebSite");
+  const app = ld["@graph"].find((entry) => entry["@type"] === "SoftwareApplication");
+  assert.deepEqual(website, { "@type": "WebSite", name: "site", url: `${baseUrl}/`, description: "Static sites, live in one command." });
+  assert.deepEqual(app, {
+    "@type": "SoftwareApplication",
+    name: "site",
+    url: `${baseUrl}/`,
+    description: "Static sites, live in one command. Free static hosting, no signup required. Upload a folder in one request and get a live URL.",
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "macOS, Linux",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    sameAs: "https://github.com/Stoffbergie/site",
+    softwareHelp: { "@type": "CreativeWork", url: `${baseUrl}/SKILL.md` }
+  });
+
   const text = await (await fetch(baseUrl)).text();
   assert.match(text, /^site: static sites, live in one command\.\n\nAgents and automation:/);
   assert.match(text, /site point todo k3m9xq2a/);
