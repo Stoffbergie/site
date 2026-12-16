@@ -14,6 +14,7 @@ a{color:inherit;text-decoration-color:var(--muted);text-underline-offset:3px}
 header{margin-bottom:3.5rem}
 header a{font-weight:600;text-decoration:none}
 h1{font-size:1rem;font-weight:600;overflow-wrap:anywhere}
+.lead{margin-top:.75rem}
 h2{margin:3rem 0 .75rem;color:var(--muted);font-size:.75rem;font-weight:400;letter-spacing:.08em;text-transform:uppercase}
 p{color:var(--muted)}
 dt,code{font:inherit;overflow-wrap:anywhere;user-select:all}
@@ -85,6 +86,17 @@ function usage(origin: string, domain: string): Section[] {
       ]
     },
     {
+      title: "Agents",
+      rows: [
+        [
+          `${origin}/mcp`,
+          "Remote MCP server",
+          `Streamable HTTP JSON-RPC 2.0 endpoint (POST ${origin}/mcp, discovery at ${origin}/.well-known/mcp.json) with tools deploy_files, list_sites, point_site and remove_site.`
+        ],
+        [`${origin}/SKILL.md`, "Agent guide", `Full CLI, HTTP multi-file API, MCP, private deploys and verification instructions (plain-text index at ${origin}/llms.txt).`]
+      ]
+    },
+    {
       title: "More",
       rows: [
         ["site index.html style.css", "Loose files", "Deploy files from different places; each lands at the root under its filename."],
@@ -122,11 +134,6 @@ function usage(origin: string, domain: string): Section[] {
           "Deploy multiple files",
           'Upload a multi-file site over HTTP without the CLI (up to 10 MB) via multipart/form-data (field name = relative path, optional -F spa=true) or POST JSON: Content-Type: application/json with {"files":{"index.html":"...","assets/app.js":"..."},"spa":false}. _redirects and _headers are parsed as rules and never served. Use base64 via {"content":"...","encoding":"base64"} or {"base64":"..."}. Add -H \'Accept: application/json\' for JSON output (includes link, skipped, warnings).'
         ],
-        [
-          `curl -X POST ${origin}/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
-          "Remote MCP server",
-          `Streamable HTTP MCP endpoint at ${origin}/mcp (discovery at ${origin}/.well-known/mcp.json) with tools deploy_files, list_sites, point_site and remove_site. Send a standard User-Agent header (for example curl or site-client/1.0) if calling from Python urllib.`
-        ],
         [`curl -H 'Authorization: Bearer <key before the dot>' ${origin}/list`, "List as JSON", "Your names and deploys."],
         [`curl -X DELETE -H 'Authorization: Bearer <key before the dot>' ${origin}/deploys/<id>`, "Delete a deploy", "Remove a deploy you own. DELETE /names/<name> releases a name."]
       ]
@@ -136,8 +143,12 @@ function usage(origin: string, domain: string): Section[] {
 
 const LIMITS = `Deploys made with a key stay until you remove them; deploys made without one are removed after 7 days. Each deploy holds up to 100 MB and 5000 files; each key holds up to 20 names, 1000 deploys and 5 GB of files. Names are 3 to 40 lowercase letters, digits and hyphens. Errors are plain text: 400 bad upload or name, 401 missing key, 403 not yours or key limit reached, 409 name taken, 413 too large, 429 too many requests.`;
 
+function summary(domain: string): string {
+  return `Free static hosting, no signup required. Sites live at https://k3m9xq2a.${domain} or https://todo.${domain} (no custom domains). Deploys made with a key stay until removed; anonymous deploys expire after 7 days.`;
+}
+
 export function homeText(origin: string, domain: string): string {
-  const lines = [`site: ${TAGLINE.toLowerCase()}`, "", AUTOMATION_GUIDANCE, ""];
+  const lines = [`site: ${TAGLINE.toLowerCase()}`, "", AUTOMATION_GUIDANCE, "", summary(domain), ""];
   for (const section of usage(origin, domain)) {
     lines.push(section.title.toUpperCase());
     const width = Math.max(...section.rows.map(([command]) => command.length));
@@ -152,7 +163,7 @@ export function llmsText(origin: string, domain: string): string {
   return [
     "# site",
     "",
-    `> ${TAGLINE} Upload a folder or single file in one request and get a live URL. No accounts, no build step.`,
+    `> ${TAGLINE} ${summary(domain)}`,
     "",
     "## Docs",
     "",
@@ -177,13 +188,14 @@ export function homePage(origin: string, domain: string): string {
   return layout(
     `site · ${HEADLINE}`,
     `<h1>${HEADLINE}</h1>
+<p class="lead">${escapeHtml(summary(domain))}</p>
 <p hidden id="automation">${escapeHtml(AUTOMATION_GUIDANCE)}</p>
-${sections.slice(0, 2).join("")}
-<details><summary>More options</summary>${sections.slice(2).join("")}<p>${escapeHtml(LIMITS)}</p></details>
-<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/SKILL.md">Agent guide</a> · <a href="${ISSUES_URL}">Report abuse or a problem</a></p></footer>
+${sections.slice(0, 3).join("")}
+<details><summary>More options</summary>${sections.slice(3).join("")}<p>${escapeHtml(LIMITS)}</p></details>
+<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/SKILL.md">Agent guide</a> · <a href="/llms.txt">llms.txt</a> · <a href="/.well-known/mcp.json">MCP</a> · <a href="${ISSUES_URL}">Report abuse or a problem</a></p></footer>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "site", url: `${origin}/`, description: TAGLINE })}</script>`,
     {
-      description: `${TAGLINE} Upload a folder in one request and get a URL. No accounts, no build step.`,
+      description: `${TAGLINE} Free static hosting, no signup required. Upload a folder in one request and get a live URL.`,
       url: `${origin}/`,
       social: { image: `${origin}/social/site.png`, width: 1200, height: 630, alt: TAGLINE, card: "summary_large_image" },
       index: true,

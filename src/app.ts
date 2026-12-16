@@ -97,7 +97,8 @@ app.get("/robots.txt", (c) => text(`User-agent: *\nAllow: /\nSitemap: ${new URL(
 
 app.get("/sitemap.xml", (c) => {
   const origin = new URL(c.req.url).origin;
-  return c.body(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url></urlset>`, 200, {
+  const urls = ["/", "/SKILL.md", "/llms.txt"].map((path) => `<url><loc>${origin}${path}</loc></url>`).join("");
+  return c.body(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, 200, {
     "Content-Type": "application/xml; charset=utf-8"
   });
 });
@@ -514,7 +515,10 @@ function wantsMarkdown(headers: Headers): boolean {
 
 function skillResponse(c: AppContext): Response {
   const body = skillDocument.replaceAll("site.stoff.dev", c.env.SITE_DOMAIN);
-  return new Response(body, { status: 200, headers: { "Content-Type": "text/markdown; charset=utf-8" } });
+  const headers = c.req.raw.headers;
+  let contentType = "text/markdown; charset=utf-8";
+  if (!wantsMarkdown(headers) && wantsHtml(headers)) contentType = "text/plain; charset=utf-8";
+  return new Response(body, { status: 200, headers: { "Content-Type": contentType, Vary: "Accept" } });
 }
 
 function badOwner(): Response {

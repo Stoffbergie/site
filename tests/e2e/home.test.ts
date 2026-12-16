@@ -8,9 +8,11 @@ test("browsers get the homepage and curl gets usage text", async () => {
   assert.match(page.headers.get("content-type") ?? "", /text\/html/);
   const html = await page.text();
   assert.match(html, /<h1>Put a folder on the web\.<\/h1>/);
+  assert.match(html, /Free static hosting, no signup required/);
   assert.match(html, /<p hidden id="automation">Agents and automation:/);
   assert.match(html, /github\.com\/Stoffbergie\/site\/issues/);
   assert.ok(html.indexOf("site dist -n todo") < html.indexOf("<details>"), "everyday commands come before the hidden details");
+  assert.ok(html.indexOf("/mcp") < html.indexOf("<details>"), "the MCP endpoint sits before More options");
   assert.ok(html.indexOf("curl -T page.html") > html.indexOf("<details>"), "the curl API sits inside More options");
 
   const text = await (await fetch(baseUrl)).text();
@@ -41,9 +43,22 @@ test("browsers get the homepage and curl gets usage text", async () => {
   const skill = await fetch(`${baseUrl}/SKILL.md`);
   assert.equal(skill.status, 200);
   assert.match(skill.headers.get("content-type") ?? "", /text\/markdown/);
+  assert.equal(skill.headers.get("vary"), "Accept");
   const skillBody = await skill.text();
   assert.match(skillBody, /^---\nname: site\n/);
   assert.match(skillBody, /--json/);
+
+  const skillBrowser = await fetch(`${baseUrl}/SKILL.md`, { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+  assert.equal(skillBrowser.status, 200);
+  assert.match(skillBrowser.headers.get("content-type") ?? "", /text\/plain/);
+  assert.equal(skillBrowser.headers.get("vary"), "Accept");
+
+  const sitemap = await fetch(`${baseUrl}/sitemap.xml`);
+  assert.equal(sitemap.status, 200);
+  const sitemapBody = await sitemap.text();
+  assert.match(sitemapBody, /<loc>[^<]+\/<\/loc>/);
+  assert.match(sitemapBody, /<loc>[^<]+\/SKILL\.md<\/loc>/);
+  assert.match(sitemapBody, /<loc>[^<]+\/llms\.txt<\/loc>/);
 
   const badKey = await fetch(`${baseUrl}/list`, { headers: { Authorization: "Bearer nope" } });
   assert.equal(badKey.status, 401);
@@ -89,6 +104,9 @@ test("the apex sends security headers on pages, text and assets, and the homepag
       return image.naturalWidth;
     })()`);
     assert.ok(iconWidth > 0, "same-origin icons load");
+    await page.getByRole("link", { name: "Agent guide" }).click();
+    await page.waitForURL(/\/SKILL\.md$/);
+    assert.match((await page.locator("body").textContent()) ?? "", /name: site/);
     assert.deepEqual(violations, []);
   } finally {
     await browser.close();
