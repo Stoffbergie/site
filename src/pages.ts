@@ -12,15 +12,17 @@ const STYLE = `
 html{background:var(--bg);color:var(--fg);font:14px/1.7 ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;-webkit-text-size-adjust:100%}
 body{max-width:52rem;margin:0 auto;padding:14vh 1.5rem 6rem}
 a{color:inherit;text-decoration-color:var(--muted);text-underline-offset:3px}
-header{margin-bottom:3.5rem}
-header a{font-weight:600;text-decoration:none}
+header{margin-bottom:3.5rem;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 1.5rem}
+header .brand{display:flex;align-items:baseline;gap:.5rem;color:var(--muted);white-space:nowrap}
+header .brand a{text-decoration:none}
+header .brand .current{color:var(--fg);font-weight:600}
+header nav{color:var(--muted);white-space:nowrap}
 h1{font-size:1rem;font-weight:600;overflow-wrap:anywhere}
-.lead{margin-top:.75rem}
 h2{margin:3rem 0 .75rem;color:var(--muted);font-size:.75rem;font-weight:400;letter-spacing:.08em;text-transform:uppercase}
 p{color:var(--muted)}
 dt,code{font:inherit;overflow-wrap:anywhere;user-select:all}
 footer{margin-top:4rem}
-.commands{display:grid;grid-template-columns:minmax(0,1fr) 12rem;gap:.8rem 2rem}
+.commands{display:grid;grid-template-columns:minmax(0,1fr) 14.5rem;gap:.8rem 2rem}
 .commands dd{margin:0;color:var(--muted)}
 details{margin-top:2.5rem}
 summary{color:var(--muted);cursor:pointer}
@@ -50,13 +52,12 @@ function usage(origin: string, domain: string): Section[] {
     {
       title: "Install",
       rows: [
-        ["brew install stoffbergie/tap/site", "", "Install the site CLI with Homebrew on macOS or Linux."],
+        ["brew install stoffbergie/tap/site", "With Homebrew", "Install the site CLI with Homebrew on macOS or Linux."],
         [
           `curl -fsSL ${origin}/install.sh | sh`,
-          "One-line installer",
+          "Without Homebrew",
           "Install a verified macOS or Linux release binary without Homebrew (set SITE_INSTALL_DIR=/path to choose the directory, default ~/.local/bin)."
-        ],
-        [RELEASES_URL, "Prebuilt binaries", "Download a macOS or Linux binary (for example site-x86_64-unknown-linux-gnu.tar.gz or site-aarch64-unknown-linux-gnu.tar.gz plus SHA256SUMS) directly."]
+        ]
       ]
     },
     {
@@ -87,17 +88,6 @@ function usage(origin: string, domain: string): Section[] {
       ]
     },
     {
-      title: "Agents",
-      rows: [
-        [
-          `${origin}/mcp`,
-          "Remote MCP server",
-          `Streamable HTTP JSON-RPC 2.0 endpoint (POST ${origin}/mcp, discovery at ${origin}/.well-known/mcp.json) with tools deploy_files, list_sites, point_site and remove_site.`
-        ],
-        [`${origin}/SKILL.md`, "Agent guide", `Full CLI, HTTP multi-file API, MCP, private deploys and verification instructions (plain-text index at ${origin}/llms.txt).`]
-      ]
-    },
-    {
       title: "More",
       rows: [
         ["site index.html style.css", "Loose files", "Deploy files from different places; each lands at the root under its filename."],
@@ -114,7 +104,19 @@ function usage(origin: string, domain: string): Section[] {
           "A _redirects or _headers file at the root of the folder works as on Netlify and Cloudflare Pages: redirects, rewrites such as /* /index.html 200, custom 404 pages and custom headers. Lines that need a server are reported when you deploy and skipped."
         ],
         ["site key", "Your key", "Print the key that owns your deploys and names. It is made the first time you deploy and kept on this machine."],
-        ["site key <key>", "Another machine", "Save your key on a second machine to deploy, list and remove the same sites from there."]
+        ["site key <key>", "Another machine", "Save your key on a second machine to deploy, list and remove the same sites from there."],
+        [RELEASES_URL, "Prebuilt binaries", "Download a macOS or Linux binary (for example site-x86_64-unknown-linux-gnu.tar.gz or site-aarch64-unknown-linux-gnu.tar.gz plus SHA256SUMS) directly."]
+      ]
+    },
+    {
+      title: "Agents",
+      rows: [
+        [
+          `${origin}/mcp`,
+          "Remote MCP server",
+          `Streamable HTTP JSON-RPC 2.0 endpoint (POST ${origin}/mcp, discovery at ${origin}/.well-known/mcp.json) with tools deploy_files, list_sites, point_site and remove_site.`
+        ],
+        [`${origin}/SKILL.md`, "Agent guide", `Full CLI, HTTP multi-file API, MCP, private deploys and verification instructions (plain-text index at ${origin}/llms.txt).`]
       ]
     },
     {
@@ -189,11 +191,10 @@ export function homePage(origin: string, domain: string): string {
   return layout(
     `site · ${HEADLINE}`,
     `<h1>${HEADLINE}</h1>
-<p class="lead">${escapeHtml(summary(domain))}</p>
 <p hidden id="automation">${escapeHtml(AUTOMATION_GUIDANCE)}</p>
-${sections.slice(0, 3).join("")}
-<details><summary>More options</summary>${sections.slice(3).join("")}<p>${escapeHtml(LIMITS)}</p></details>
-<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/SKILL.md">Agent guide</a> · <a href="/llms.txt">llms.txt</a> · <a href="/.well-known/mcp.json">MCP</a> · <a href="${ISSUES_URL}">Report abuse or a problem</a></p></footer>
+${sections.slice(0, 2).join("")}
+<details><summary>More options</summary>${sections.slice(2).join("")}<p>${escapeHtml(LIMITS)}</p></details>
+<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/SKILL.md">Agent guide</a> · <a href="${ISSUES_URL}">Report abuse</a></p></footer>
 <script type="application/ld+json">${JSON.stringify(structuredData(origin))}</script>`,
     {
       description: HOME_DESCRIPTION,
@@ -371,7 +372,9 @@ function layout(title: string, body: string, metadata: { description: string; ur
   const icons = metadata.branded
     ? `<link rel="icon" href="/favicon.png" type="image/png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n<link rel="alternate" type="text/markdown" href="/SKILL.md" title="Agent guide">\n<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">`
     : "";
-  const header = metadata.branded ? `<header><a href="/">site</a></header>` : "";
+  const header = metadata.branded
+    ? `<header><div class="brand"><a href="https://stoff.dev">stoff.dev</a><span>/</span><a class="current" href="/">site</a></div><nav aria-label="Other tools"><a href="https://keep.stoff.dev">keep</a> · <a href="https://beam.stoff.dev">beam</a> · <a href="https://hook.stoff.dev">hook</a> · <a href="https://reach.stoff.dev">reach</a></nav></header>`
+    : "";
   return `<!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#">
 <head>
