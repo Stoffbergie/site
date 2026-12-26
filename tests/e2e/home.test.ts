@@ -12,7 +12,7 @@ test("browsers get the homepage and curl gets usage text", async () => {
   assert.match(html, /<p hidden id="automation">Agents and automation:/);
   assert.match(html, /github\.com\/Stoffbergie\/site\/issues/);
   assert.ok(html.indexOf("site dist -n todo") < html.indexOf("<details>"), "everyday commands come before the hidden details");
-  assert.ok(html.indexOf("/mcp") < html.indexOf("<details>"), "the MCP endpoint sits before More options");
+  assert.ok(html.indexOf("/mcp") > html.indexOf("<details>"), "the MCP endpoint sits inside More options");
   assert.ok(html.indexOf("curl -T page.html") > html.indexOf("<details>"), "the curl API sits inside More options");
 
   const ldMatch = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/);
